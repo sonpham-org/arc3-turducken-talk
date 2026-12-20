@@ -558,104 +558,151 @@ code {
 .hero-author strong { color: var(--ink); }
 
 /* ==========================================================================
-   Slide 2: ARC-AGI-3 Intro — Interactive Rule-Free Mini-Demo & Real Examples
+   Slide 2: Native Live Pyodide ARC-AGI-3 Game Simulator (Zero Iframe)
    ========================================================================== */
-.demo-box {
+.live-game-box {
   background: var(--surface);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
-  padding: 13px 16px;
+  padding: 11px 14px;
   box-shadow: var(--shadow-sm);
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  min-height: 0;
-}
-.demo-stage {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 16px;
-  align-items: center;
+  gap: 9px;
   flex: 1 1 auto;
   min-height: 0;
 }
-.arc-mini-grid {
-  display: grid;
-  grid-template-columns: repeat(8, 1fr);
-  grid-template-rows: repeat(8, 1fr);
-  gap: 2px;
-  width: clamp(190px, 23vh, 240px);
-  height: clamp(190px, 23vh, 240px);
-  background: #14171a;
-  padding: 4px;
+.live-game-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sim-stage {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+.sim-canvas-wrap {
+  position: relative;
+  height: 100%;
+  max-height: 390px;
+  aspect-ratio: 1 / 1;
   border-radius: 8px;
-  border: 1px solid var(--line-strong);
+  overflow: hidden;
+  border: 1.5px solid var(--line-strong);
+  background: #14171a;
+  box-shadow: 0 4px 16px rgba(20, 26, 20, 0.12);
 }
-.arc-cell {
-  border-radius: 2px;
-  transition: background-color 110ms ease, transform 110ms ease;
+.sim-canvas-wrap canvas,
+.sim-canvas-wrap img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  image-rendering: pixelated;
+  cursor: pointer;
 }
-.demo-controls {
+.sim-canvas-wrap img.sim-preview {
+  position: absolute;
+  inset: 0;
+  object-fit: cover;
+  pointer-events: none;
+  transition: opacity 220ms ease;
+}
+.sim-canvas-wrap img.sim-preview.hidden {
+  opacity: 0;
+}
+.sim-side {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 148px;
 }
-.dpad {
+.sim-dpad {
   display: grid;
-  grid-template-columns: repeat(3, 38px);
-  grid-template-rows: repeat(2, 34px);
-  gap: 4px;
+  grid-template-columns: repeat(3, 42px);
+  grid-template-rows: repeat(2, 36px);
+  gap: 5px;
 }
-.dpad button {
+.sim-dpad button {
   border: 1px solid var(--line-strong);
   background: var(--panel);
   border-radius: 7px;
   font: 700 14px/1 var(--mono);
   color: var(--ink);
   cursor: pointer;
-  transition: all 120ms ease;
+  transition: all 110ms ease;
 }
-.dpad button:hover { background: var(--surface); border-color: var(--ink); }
-.dpad button:active { transform: scale(0.95); }
-.demo-status {
-  font: 600 11.5px/1.35 var(--mono);
-  color: var(--ink-2);
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  padding: 7px 10px;
-}
-.demo-status.won {
-  background: var(--accent-soft);
-  border-color: #8fd1a0;
-  color: #1c652d;
-}
-.real-examples {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
-}
-.real-ex {
+.sim-dpad button:hover:not(:disabled) { background: var(--surface); border-color: var(--ink); }
+.sim-dpad button:active:not(:disabled) { transform: scale(0.95); }
+.sim-dpad button:disabled { opacity: 0.3; cursor: default; }
+.sim-meta {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 8px;
-  padding: 6px;
+  padding: 8px 10px;
+  font: 600 11.2px/1.45 var(--mono);
+  color: var(--ink-2);
+}
+.sim-meta b { color: var(--ink); }
+.sim-foot {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font: 600 11px/1.2 var(--mono);
+  color: var(--muted);
+}
+.sim-status-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #d98f00;
+  margin-right: 6px;
+}
+.sim-status-dot.ready { background: #1baf7a; }
+
+/* Slide 17: What's Next 3-Stage Stepping-Stone Grid */
+.next-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: clamp(12px, 1.6vw, 20px);
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.next-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--ink);
+  border-radius: var(--radius-md);
+  padding: clamp(14px, 1.8vh, 22px) clamp(15px, 1.6vw, 22px);
+  box-shadow: var(--shadow-sm);
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  text-align: center;
+  gap: 8px;
 }
-.real-ex img {
-  width: 58px;
-  height: 58px;
-  border-radius: 4px;
-  border: 1px solid var(--line-strong);
-  image-rendering: pixelated;
-  display: block;
+.next-card .nc-step {
+  font: 700 10.8px/1.2 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--muted);
 }
-.real-ex span {
-  font: 600 10px/1.2 var(--mono);
+.next-card h3 {
+  font-size: clamp(16px, 1.35vw, 20px);
+  font-weight: 800;
+  color: var(--ink);
+}
+.next-card p {
+  margin: 0;
+  font-size: clamp(12.2px, 0.96vw, 14px);
+  line-height: 1.44;
   color: var(--ink-2);
 }
 
@@ -1565,7 +1612,7 @@ code {
 
 @media (max-width: 960px) {
   .slide { overflow-y: auto; }
-  .grid-2, .grid-2-wide-left, .grid-2-wide-right, .grid-3, .grid-4, .grid-6, .metric-row, .metric-row.four, .split-diagram, .anim-stage, .hero-roadmap, .closing-stats, .phase-strip {
+  .grid-2, .grid-2-wide-left, .grid-2-wide-right, .grid-3, .grid-4, .grid-6, .metric-row, .metric-row.four, .split-diagram, .anim-stage, .hero-roadmap, .closing-stats, .phase-strip, .next-grid {
     grid-template-columns: 1fr;
     grid-template-rows: auto;
   }

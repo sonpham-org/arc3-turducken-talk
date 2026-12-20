@@ -71,61 +71,67 @@
     </section>
 
     <!-- ============================================================ -->
-    <!-- SLIDE 2 · WHAT IS ARC-AGI-3? (FOR NEW & RETURNING AUDIENCES) -->
+    <!-- SLIDE 2 · WHAT IS ARC-AGI-3? (LIVE REAL GAME DEMO)           -->
     <!-- ============================================================ -->
-    <section class="slide" data-section="Introduction" data-title="What Is ARC-AGI-3? Interactive Rule Discovery" data-time="0:45 – 2:00"
-      data-notes="For anyone new to ARC — and as a quick refresher for ARC veterans — what is ARC-AGI actually testing? ARC measures fluid intelligence: how efficiently a system acquires a brand-new skill it has never seen during pretraining. ARC-AGI-1 and 2 were static 2D grid input-to-output puzzles where you were given 3–4 training examples upfront. ARC-AGI-3 takes a huge leap: every task is a brand-new 64×64 interactive pixel game with ZERO written rules, ZERO instructions, and ZERO training examples! Try clicking the D-pad on the left mini-board right now: nobody tells you which square you control, what the yellow block does, or what winning looks like — you have to take exploratory moves, observe pixel diffs, infer the hidden mechanics, and solve it. Now scale that up to 110 unseen games like the four real ones shown below (ls20, ft09, vc33, lp85), each 6 to 10 levels deep, where later levels combine and twist earlier rules.">
+    <section class="slide" data-section="Introduction" data-title="What Is ARC-AGI-3? Live Real Game Demo" data-time="0:45 – 2:15"
+      data-notes="For anyone new to ARC — and as a quick refresher for returning ARC folks — what is ARC-AGI actually testing? ARC measures fluid intelligence: how efficiently a system acquires a brand-new skill it has never seen during pretraining. ARC-AGI-1 and 2 were static 2D grid input-to-output puzzles with 3–4 examples given upfront. ARC-AGI-3 turns that into live 64×64 interactive worlds with ZERO instructions and unknown physics! Right here on the left is an ACTUAL official ARC-AGI-3 game running live in Python (Pyodide + arcengine via arc3.sonpham.net) — you can play ls20 right here or switch to ft09, vc33, or lp85! Click inside the board and press WASD/arrows or click cells: nobody tells you what you control, what the objects do, or what winning looks like. You have to probe, observe diffs, infer the hidden mechanics, and clear multi-level puzzles. (Tip: after playing inside the game frame, click the slide header or bottom → button to advance slides.)">
       <div class="slide-inner">
         <div class="slide-head" style="margin-bottom: clamp(10px, 1.4vh, 16px);">
-          <div class="kicker"><span class="dot"></span>What Is ARC-AGI-3? · Fluid Intelligence Benchmark</div>
+          <div class="kicker"><span class="dot"></span>What Is ARC-AGI-3? · Live Real Official Games</div>
           <h2 class="slide-title">Zero instructions, unknown physics — learn the world by playing</h2>
-          <p class="slide-sub">ARC measures <strong>skill-acquisition efficiency</strong> on novel tasks you cannot memorize from pretraining. ARC-AGI-3 turns that into interactive worlds.</p>
+          <p class="slide-sub">ARC measures <strong>skill-acquisition efficiency</strong> on novel tasks you cannot memorize. Play a real official ARC-AGI-3 game live on the left.</p>
         </div>
 
         <div class="slide-body">
-          <div class="grid-2" style="grid-template-columns: 1.08fr 1fr; gap: clamp(14px, 2vw, 24px);">
-            <!-- Left: Interactive zero-rules mini-demo + 4 real official game thumbnails -->
-            <div class="col">
-              <div class="demo-box" style="flex: 1;">
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-                  <div>
-                    <div class="card-label" style="margin:0;">Interactive Demo · Zero Rules Given</div>
-                    <strong style="font-size:14px;">Click arrows to discover the rules</strong>
-                  </div>
-                  <div style="display:flex; gap:5px;">
-                    <button type="button" class="hud-btn" id="demoRevealBtn">Reveal Rules</button>
-                    <button type="button" class="hud-btn" id="demoResetBtn">Reset</button>
-                  </div>
+          <div class="grid-2" style="grid-template-columns: 1.28fr 0.92fr; gap: clamp(14px, 1.8vw, 24px);">
+            <!-- Left: Native Live Pyodide Official ARC-AGI-3 Simulator -->
+            <div class="live-game-box">
+              <div class="live-game-bar">
+                <div class="seg-toggle" id="liveGameSwitch">
+                  <button type="button" class="seg-btn active" data-game="ls20-9607627b" data-cls="Ls20" data-thumb="ls20">LS20</button>
+                  <button type="button" class="seg-btn" data-game="ft09-0d8bbf25" data-cls="Ft09" data-thumb="ft09">FT09</button>
+                  <button type="button" class="seg-btn" data-game="vc33-5430563c" data-cls="Vc33" data-thumb="vc33">VC33</button>
+                  <button type="button" class="seg-btn" data-game="lp85-305b61c3" data-cls="Lp85" data-thumb="lp85">LP85</button>
+                </div>
+                <div style="display:flex; gap:5px;">
+                  <button type="button" class="hud-btn" id="simUndoBtn" disabled>Undo</button>
+                  <button type="button" class="hud-btn" id="simResetBtn" disabled>Reset</button>
+                </div>
+              </div>
+
+              <div class="sim-stage">
+                <div class="sim-canvas-wrap">
+                  <canvas id="simCanvas" width="64" height="64" aria-label="Live ARC-AGI-3 64 by 64 game board"></canvas>
+                  <img id="simPreview" class="sim-preview" src="assets/games/ls20.png" alt="LS20 initial board preview">
                 </div>
 
-                <div class="demo-stage">
-                  <div class="arc-mini-grid" id="arcMiniGrid" role="img" aria-label="Interactive 8 by 8 rule-free ARC-style mini puzzle"></div>
-                  <div class="demo-controls">
-                    <div class="dpad" aria-label="Mini game controls">
-                      <span></span>
-                      <button type="button" data-dir="up" aria-label="Move up">↑</button>
-                      <span></span>
-                      <button type="button" data-dir="left" aria-label="Move left">←</button>
-                      <button type="button" data-dir="down" aria-label="Move down">↓</button>
-                      <button type="button" data-dir="right" aria-label="Move right">→</button>
-                    </div>
-                    <div class="demo-status" id="demoStatus">Moves: 0 · No manual given — probe the board to learn what moves &amp; how to win.</div>
-                    <div class="mono" style="font-size:10.8px; color:var(--muted);" id="demoRuleHint">Controls: UP / DOWN / LEFT / RIGHT (real games also include SPACE, MOUSE click &amp; UNDO).</div>
+                <div class="sim-side">
+                  <div class="sim-meta">
+                    <div>Game: <b id="simGameName">LS20</b></div>
+                    <div>Levels: <b id="simLevels">0 / —</b></div>
+                    <div>Steps: <b id="simSteps">0</b></div>
+                    <div>State: <b id="simState">Booting…</b></div>
+                  </div>
+
+                  <div class="sim-dpad" id="simDpad" aria-label="Live game directional controls">
+                    <span></span>
+                    <button type="button" data-act="1" title="UP (W)" disabled>↑</button>
+                    <span></span>
+                    <button type="button" data-act="3" title="LEFT (A)" disabled>←</button>
+                    <button type="button" data-act="2" title="DOWN (S)" disabled>↓</button>
+                    <button type="button" data-act="4" title="RIGHT (D)" disabled>→</button>
+                  </div>
+
+                  <button type="button" class="hud-btn" id="simAct5Btn" style="justify-content:center;" disabled>ACTION5 <code>Z</code></button>
+                  <div class="mono" style="font-size:10.5px; color:var(--muted); line-height:1.35;">
+                    Play live: <code>W A S D</code>, click board cells, or use buttons above.
                   </div>
                 </div>
               </div>
 
-              <div class="card muted" style="padding: 10px 12px; gap: 6px;">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                  <div class="card-label" style="margin:0;">4 Real Official ARC-AGI-3 Games (64×64)</div>
-                  <a class="mono" style="font-size:11px; color:var(--ink); text-decoration:underline;" href="https://arc3.sonpham.net/games" target="_blank" rel="noopener">Play live ↗</a>
-                </div>
-                <div class="real-examples">
-                  <div class="real-ex"><img src="assets/games/ls20.png" alt="ls20"><span>ls20 · spatial</span></div>
-                  <div class="real-ex"><img src="assets/games/ft09.png" alt="ft09"><span>ft09 · logic</span></div>
-                  <div class="real-ex"><img src="assets/games/vc33.png" alt="vc33"><span>vc33 · physics</span></div>
-                  <div class="real-ex"><img src="assets/games/lp85.png" alt="lp85"><span>lp85 · multi-step</span></div>
-                </div>
+              <div class="sim-foot">
+                <span><i class="sim-status-dot" id="simDot"></i><span id="simProgress">Loading Python arcengine…</span></span>
+                <a class="mono" style="color:var(--ink-2); text-decoration:underline;" href="https://arc3.sonpham.net/games" target="_blank" rel="noopener">All 479 worlds ↗</a>
               </div>
             </div>
 
@@ -133,14 +139,14 @@
             <div class="col">
               <div class="card">
                 <div class="card-label">Evolution of the Benchmark</div>
-                <h3>From Static Grids (ARC-1/2) → Active Worlds (ARC-3)</h3>
+                <h3>Static Grids (ARC-1/2) → Active Worlds (ARC-3)</h3>
                 <table class="data-table" style="margin-top: 6px;">
                   <thead>
                     <tr><th>Benchmark</th><th>Format</th><th>How you learn the rule</th></tr>
                   </thead>
                   <tbody>
-                    <tr><td><strong>ARC-AGI-1 &amp; 2</strong></td><td>Static 2D grids</td><td>Given 3–4 input→output pairs upfront</td></tr>
-                    <tr><td><strong>ARC-AGI-3</strong></td><td>64×64 pixel games</td><td><strong>Zero examples</strong> — must act &amp; probe live</td></tr>
+                    <tr><td><strong>ARC-AGI-1 &amp; 2</strong></td><td>Static 2D grids</td><td>3–4 input→output pairs upfront</td></tr>
+                    <tr><td><strong>ARC-AGI-3</strong></td><td>64×64 pixel games</td><td><strong>Zero examples</strong> — probe live</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -149,10 +155,10 @@
                 <div class="card-label">What Kind of Intelligence It Actually Tests</div>
                 <h3>Four Capabilities Required to Clear Unseen Worlds</h3>
                 <ul class="clean-list" style="margin-top: 8px;">
-                  <li><strong>1. Agency &amp; Exploration:</strong> Identify what you control and what each action does with zero manual or reward shaping.</li>
-                  <li><strong>2. Causal Hypothesis Testing:</strong> Form explicit mechanics from pixel diffs, design discriminating probes, and revise when surprised.</li>
-                  <li><strong>3. Spatial Planning &amp; Memory:</strong> Plan multi-step paths/algorithms across 64×64 boards while avoiding dead-ends and loops.</li>
-                  <li><strong>4. Compositional Level Transfer:</strong> Early levels teach primitives; levels 5–10 combine and twist them — score weights deep level clears heavily.</li>
+                  <li><strong>1. Agency &amp; Exploration:</strong> Discover what you control and what each action does with zero manual or reward shaping.</li>
+                  <li><strong>2. Causal Hypothesis Testing:</strong> Infer hidden mechanics from pixel diffs, design discriminating probes, and revise when surprised.</li>
+                  <li><strong>3. Spatial Planning &amp; Memory:</strong> Plan multi-step paths across 64×64 boards while avoiding dead-ends and loops.</li>
+                  <li><strong>4. Compositional Transfer:</strong> Early levels teach primitives; deeper levels combine and twist them.</li>
                 </ul>
               </div>
             </div>
@@ -950,7 +956,62 @@
     </section>
 
     <!-- ============================================================ -->
-    <!-- SLIDE 17 · CLEAN CLOSING SLIDE                               -->
+    <!-- SLIDE 17 · WHAT'S NEXT: GENERAL ARC GAMES & BEYOND GAMING    -->
+    <!-- ============================================================ -->
+    <section class="slide" data-section="What's Next" data-title="What's Next: General Worlds &amp; Beyond Gaming" data-time="18:45 – 19:35"
+      data-notes="Before we wrap up, where does all of this go next? Three steps. First, more general ARC worlds: 25 public games aren't enough — we need much broader, harder interactive worlds with continuous physics, partial observability, stochasticity, and randomized visual shims (like our 479-world factory and community holdouts) so evaluation never saturates or overfits. Second, closing the reasoning & architecture gap: tackling the 31 points we lost to stalls & loops with structured world-model verification, quality-gated post-training, and radical multi-lane serving regimes. Third — and most importantly — ARC-AGI-3 games are a stepping stone to general interactive tasks outside of gaming. Exploring an undocumented world, writing code to probe and test hypotheses, maintaining durable memory across trims, and staying calibrated under a hard compute budget is the exact same core loop needed for autonomous software engineering, scientific discovery, ML research, and real-world computer use & robotics.">
+      <div class="slide-inner">
+        <div class="slide-head">
+          <div class="kicker"><span class="dot"></span>What's Next · From Games to General Agency</div>
+          <h2 class="slide-title">What's next: broader ARC worlds — and tasks beyond gaming</h2>
+          <p class="slide-sub">Interactive pixel games are a fast, verifiable gym. The real target is the same <strong>explore → hypothesize → verify → adapt</strong> loop in the open world.</p>
+        </div>
+
+        <div class="slide-body">
+          <div class="next-grid">
+            <div class="next-card">
+              <div class="nc-step">1 · More General ARC Worlds</div>
+              <h3>Scaling Past 25 Static Benchmarks</h3>
+              <p>Closing the local-vs-hidden evaluation gap requires broad, uncontaminated environments:</p>
+              <ul class="clean-list" style="margin-top: 4px;">
+                <li><strong>Richer game mechanics:</strong> continuous physics, partial observability, stochasticity, multi-step delayed causality.</li>
+                <li><strong>Anti-memorization shims:</strong> randomized palettes/motifs and procedural level generators (479+ worlds &amp; open holdouts).</li>
+                <li><strong>Reliable local rulers:</strong> diverse held-out task suites that actually correlate with unseen generalization.</li>
+              </ul>
+            </div>
+
+            <div class="next-card">
+              <div class="nc-step">2 · Smarter Agents &amp; Serving</div>
+              <h3>Breaking Through the 31-Point Stall Ceiling</h3>
+              <p>Throughput alone plateaued at 56.02 — the next jump is reasoning quality per token:</p>
+              <ul class="clean-list" style="margin-top: 4px;">
+                <li><strong>World-model verification:</strong> explicit causal testing and loop recovery instead of burning turns in repetitive cycles.</li>
+                <li><strong>Quality-gated post-training:</strong> RL and compression gated on KL divergence &amp; thinking-length vital signs.</li>
+                <li><strong>New serving regimes:</strong> compressed embeddings + host-RAM histories enabling 110+ concurrent interactive tasks.</li>
+              </ul>
+            </div>
+
+            <div class="next-card">
+              <div class="nc-step">3 · Stepping Stone Beyond Gaming</div>
+              <h3>General Tasks in the Real World</h3>
+              <p>Every hard skill tested in ARC-AGI-3 maps directly to real-world open-ended tasks:</p>
+              <ul class="clean-list" style="margin-top: 4px;">
+                <li><strong>Software engineering &amp; debugging:</strong> probing unfamiliar codebases, running tests, maintaining durable notes across long sessions.</li>
+                <li><strong>Autonomous ML &amp; scientific research:</strong> designing discriminating experiments, catching reward hacking, iterating under compute budgets.</li>
+                <li><strong>Computer use &amp; robotics:</strong> operating unseen interfaces and physical environments from live feedback with zero manual.</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="callout" style="padding: 10px 16px;">
+            <strong>The bigger picture:</strong> Games aren't the end goal — they are a clean, reproducible stepping stone for teaching AI systems to <strong>learn unfamiliar worlds on the fly, verify their own beliefs, and act efficiently under real-world resource constraints</strong>.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <!-- SLIDE 18 · CLEAN CLOSING SLIDE                               -->
     <!-- ============================================================ -->
     <section class="slide" data-section="Closing" data-title="Thank You — Questions?" data-time="19:15 – 20:00"
       data-notes="Thank you to ARC Prize & Kaggle for the generous free RTX compute, to Tufa Labs and Daniel Franzen for sharing the foundation we built on, and to my teammates Keith Tyser, Mark Barney, Slow∞Loop, Ronen Dunlea, and everyone who collaborated along the way. All write-ups, Keith's inference deep-dive, and the playable 479-world catalog are linked right here. Happy to take questions!">
@@ -1025,7 +1086,7 @@
       <button type="button" class="hud-btn" id="btnOverview" title="Slide overview (G)">Slides <code>G</code></button>
       <button type="button" class="hud-btn" id="btnFullscreen" title="Fullscreen (F)">Full <code>F</code></button>
       <button type="button" class="hud-btn" id="btnPrev" aria-label="Previous slide">←</button>
-      <span class="hud-counter" id="hudCounter">01 / 17</span>
+      <span class="hud-counter" id="hudCounter">01 / 18</span>
       <button type="button" class="hud-btn" id="btnNext" aria-label="Next slide">→</button>
     </div>
   </footer>

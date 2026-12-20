@@ -226,102 +226,340 @@
   }
 
   /* ------------------------------------------------------------------------
-     Slide 2: Interactive Zero-Rules ARC-Style 8x8 Mini-Demo
+     Slide 2: Native Live Pyodide + arcengine ARC-AGI-3 Game Simulator
+     Runs real Python official games (LS20, FT09, VC33, LP85) inside a Web Worker.
      ------------------------------------------------------------------------ */
-  function initArcMiniDemo() {
-    const gridEl = document.getElementById("arcMiniGrid");
-    const statusEl = document.getElementById("demoStatus");
-    const hintEl = document.getElementById("demoRuleHint");
-    const resetBtn = document.getElementById("demoResetBtn");
-    const revealBtn = document.getElementById("demoRevealBtn");
-    const dpadBtns = document.querySelectorAll(".dpad button[data-dir]");
-    if (!gridEl) return;
+  const ARC_PALETTE = [
+    "#FFFFFF", "#CCCCCC", "#999999", "#666666", "#333333", "#000000", "#E53AA3", "#FF7BCC",
+    "#F93C31", "#1E93FF", "#88D8F1", "#FFDC00", "#FF851B", "#921231", "#4FCC30", "#A356D6"
+  ];
 
-    // 0=bg, 1=wall(gray), 2=player(cyan), 3=switch(yellow), 4=gate(orange), 5=goal(green)
-    const COLORS = {
-      0: "#1e2228",
-      1: "#586069",
-      2: "#38bdf8",
-      3: "#facc15",
-      4: "#eb6834",
-      5: "#22c55e"
-    };
+  let simDoAction = null;
+  let simDoReset = null;
 
-    const BASE_WALLS = new Set([
-      "0,4","1,4","2,4","3,4","5,4","6,4","7,4",
-      "2,1","2,2","5,1","5,2","5,6","2,6"
-    ]);
-    const SWITCH = { r: 6, c: 2 };
-    const GATE = { r: 4, c: 4 };
-    const GOAL = { r: 1, c: 6 };
+  function initLiveGameSimulator() {
+    const sw = document.getElementById("liveGameSwitch");
+    const canvas = document.getElementById("simCanvas");
+    const preview = document.getElementById("simPreview");
+    const gameNameEl = document.getElementById("simGameName");
+    const levelsEl = document.getElementById("simLevels");
+    const stepsEl = document.getElementById("simSteps");
+    const stateEl = document.getElementById("simState");
+    const progressEl = document.getElementById("simProgress");
+    const dotEl = document.getElementById("simDot");
+    const undoBtn = document.getElementById("simUndoBtn");
+    const resetBtn = document.getElementById("simResetBtn");
+    const act5Btn = document.getElementById("simAct5Btn");
+    const dpadBtns = Array.from(document.querySelectorAll("#simDpad button[data-act]"));
+    if (!sw || !canvas) return;
 
-    let pos = { r: 1, c: 1 };
-    let gateOpen = false;
-    let moves = 0;
-    let won = false;
-    let revealed = false;
+    const ctx = canvas.getContext("2d");
+    const srcCache = new Map();
+    let worker = null;
+    let callId = 0;
+    const pending = new Map();
+    let engineReady = false;
+    let busy = false;
+    let steps = 0;
+    let availActions = [];
+    let currentGame = { id: "ls20-9607627b", cls: "Ls20", label: "LS20", thumb: "ls20" };
 
-    function renderGrid() {
-      gridEl.innerHTML = "";
-      for (let r = 0; r < 8; r++) {
-        for (let c = 0; c < 8; c++) {
-          let code = 0;
-          if (BASE_WALLS.has(`${r},${c}`)) code = 1;
-          if (!gateOpen && r === GATE.r && c === GATE.c) code = 4;
-          if (!gateOpen && r === SWITCH.r && c === SWITCH.c) code = 3;
-          if (r === GOAL.r && c === GOAL.c) code = 5;
-          if (r === pos.r && c === pos.c) code = 2;
-          const cell = document.createElement("div");
-          cell.className = "arc-cell";
-          cell.style.background = COLORS[code];
-          gridEl.appendChild(cell);
+    function renderGrid(grid) {
+      if (!grid || !grid.length) return;
+      const h = grid.length, w = grid[0].length;
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      for (let r = 0; r < h; r++) {
+        const row = grid[r];
+        for (let c = 0; c < w; c++) {
+          ctx.fillStyle = ARC_PALETTE[row[c] & 15] || "#000000";
+          ctx.fillRect(c, r, 1, 1);
         }
       }
-      statusEl.className = "demo-status" + (won ? " won" : "");
-      if (won) {
-        statusEl.textContent = `LEVEL CLEARED in ${moves} moves! You discovered the switch → gate → goal mechanic with zero instructions.`;
-      } else if (gateOpen) {
-        statusEl.textContent = `Moves: ${moves} · Something changed on the right wall! Keep probing.`;
-      } else if (moves > 0) {
-        statusEl.textContent = `Moves: ${moves} · Notice what moves and what blocks you.`;
-      } else {
-        statusEl.textContent = "Moves: 0 · No manual given — probe the board to learn what moves & how to win.";
+      preview.classList.add("hidden");
+    }
+
+    function playFrames(frames, finalGrid) {
+      if (!frames || frames.length <= 1) {
+        renderGrid(finalGrid);
+        return;
+      }
+      let idx = 0;
+      const stepFrame = () => {
+        renderGrid(frames[idx]);
+        idx++;
+        if (idx < frames.length) setTimeout(stepFrame, 42);
+      };
+      stepFrame();
+    }
+
+    function applyState(st) {
+      availActions = st.available_actions || [];
+      levelsEl.textContent = `${st.levels_completed ?? 0} / ${st.win_levels ?? "—"}`;
+      stepsEl.textContent = String(steps);
+      stateEl.textContent = st.state === "WIN" ? "WIN ★" : st.state === "GAME_OVER" ? "GAME OVER" : "LIVE";
+      dpadBtns.forEach((b) => {
+        const id = parseInt(b.dataset.act, 10);
+        b.disabled = !engineReady || !availActions.includes(id);
+      });
+      act5Btn.disabled = !engineReady || !availActions.includes(5);
+      resetBtn.disabled = !engineReady;
+      undoBtn.disabled = !engineReady || !(st.undo_depth > 0);
+      playFrames(st.frames, st.grid);
+    }
+
+    function send(msg) {
+      const id = ++callId;
+      msg.id = id;
+      return new Promise((resolve, reject) => {
+        pending.set(id, { resolve, reject });
+        worker.postMessage(msg);
+      });
+    }
+
+    function bootWorker() {
+      const workerCode = `
+        importScripts('https://cdn.jsdelivr.net/pyodide/v0.27.4/full/pyodide.js');
+        let pyodide = null;
+        self.onmessage = async (e) => {
+          const msg = e.data;
+          if (msg.type === 'init') {
+            try {
+              self.postMessage({type:'progress', text:'Loading Pyodide runtime…'});
+              pyodide = await loadPyodide();
+              self.postMessage({type:'progress', text:'Loading numpy & pydantic…'});
+              await pyodide.loadPackage(['numpy', 'pydantic']);
+              self.postMessage({type:'progress', text:'Installing arcengine…'});
+              await pyodide.runPythonAsync(\`
+import json, zipfile, io, importlib, site
+from pyodide.http import pyfetch
+resp = await pyfetch("https://pypi.org/pypi/arcengine/json")
+meta = json.loads(await resp.string())
+whl_url = next(u["url"] for u in meta["urls"] if u["filename"].endswith("py3-none-any.whl"))
+whl_bytes = bytes(await (await pyfetch(whl_url)).bytes())
+with zipfile.ZipFile(io.BytesIO(whl_bytes)) as zf:
+    zf.extractall(site.getsitepackages()[0])
+importlib.invalidate_caches()
+from arcengine import ARCBaseGame, ActionInput, GameAction
+_game_instance = None
+_frame_data = None
+_undo_stack = []
+\`);
+              self.postMessage({type:'ready', id:msg.id});
+            } catch (err) {
+              self.postMessage({type:'error', id:msg.id, error:String(err)});
+            }
+            return;
+          }
+          if (msg.type === 'load') {
+            try {
+              pyodide.globals.set('_src', msg.source);
+              pyodide.globals.set('_cls', msg.cls);
+              const out = pyodide.runPython(\`
+import json, copy, numpy as np
+from arcengine import *
+__file__ = '/virtual/game.py'
+exec(_src)
+_game_instance = eval(_cls + "()")
+_undo_stack = []
+_frame_data = _game_instance.perform_action(ActionInput(id=GameAction.RESET), raw=True)
+json.dumps({
+  "grid": _frame_data.frame[-1].tolist() if _frame_data.frame else [],
+  "state": _frame_data.state.value if hasattr(_frame_data.state, "value") else str(_frame_data.state),
+  "levels_completed": _frame_data.levels_completed,
+  "win_levels": _frame_data.win_levels,
+  "available_actions": list(_frame_data.available_actions),
+  "undo_depth": 0
+})
+\`);
+              self.postMessage({type:'ok', id:msg.id, state:JSON.parse(out)});
+            } catch (err) {
+              self.postMessage({type:'error', id:msg.id, error:String(err)});
+            }
+            return;
+          }
+          if (msg.type === 'step') {
+            try {
+              pyodide.globals.set('_aid', msg.action);
+              pyodide.globals.set('_adata', msg.data ? pyodide.toPy(msg.data) : pyodide.globals.get('None'));
+              const out = pyodide.runPython(\`
+import json, copy
+_undo_stack.append((copy.deepcopy(_game_instance), copy.deepcopy(_frame_data)))
+_d = dict(_adata) if _adata is not None and _adata != 'None' else {}
+_frame_data = _game_instance.perform_action(ActionInput(id=GameAction.from_id(int(_aid)), data=_d), raw=True)
+_all = [f.tolist() for f in _frame_data.frame] if _frame_data.frame else []
+_step = max(1, len(_all) // 24)
+_frames = _all[::_step]
+if _all and _frames[-1] is not _all[-1]: _frames.append(_all[-1])
+json.dumps({
+  "grid": _frames[-1] if _frames else [],
+  "frames": _frames,
+  "state": _frame_data.state.value if hasattr(_frame_data.state, "value") else str(_frame_data.state),
+  "levels_completed": _frame_data.levels_completed,
+  "win_levels": _frame_data.win_levels,
+  "available_actions": list(_frame_data.available_actions),
+  "undo_depth": len(_undo_stack)
+})
+\`);
+              self.postMessage({type:'ok', id:msg.id, state:JSON.parse(out)});
+            } catch (err) {
+              self.postMessage({type:'error', id:msg.id, error:String(err)});
+            }
+            return;
+          }
+          if (msg.type === 'reset' || msg.type === 'undo') {
+            try {
+              const out = pyodide.runPython(msg.type === 'reset' ? \`
+import json
+_undo_stack = []
+_frame_data = _game_instance.perform_action(ActionInput(id=GameAction.RESET), raw=True)
+json.dumps({
+  "grid": _frame_data.frame[-1].tolist() if _frame_data.frame else [],
+  "state": _frame_data.state.value if hasattr(_frame_data.state, "value") else str(_frame_data.state),
+  "levels_completed": _frame_data.levels_completed,
+  "win_levels": _frame_data.win_levels,
+  "available_actions": list(_frame_data.available_actions),
+  "undo_depth": 0
+})
+\` : \`
+import json
+if _undo_stack:
+    _game_instance, _frame_data = _undo_stack.pop()
+_fr = _game_instance.camera.render(_game_instance.current_level.get_sprites()).tolist()
+json.dumps({
+  "grid": _fr,
+  "state": _frame_data.state.value if hasattr(_frame_data.state, "value") else str(_frame_data.state),
+  "levels_completed": _frame_data.levels_completed,
+  "win_levels": _frame_data.win_levels,
+  "available_actions": list(_frame_data.available_actions),
+  "undo_depth": len(_undo_stack)
+})
+\`);
+              self.postMessage({type:'ok', id:msg.id, state:JSON.parse(out)});
+            } catch (err) {
+              self.postMessage({type:'error', id:msg.id, error:String(err)});
+            }
+          }
+        };
+      `;
+      worker = new Worker(URL.createObjectURL(new Blob([workerCode], { type: "application/javascript" })));
+      worker.onmessage = (e) => {
+        const m = e.data;
+        if (m.type === "progress") {
+          progressEl.textContent = m.text;
+        } else if (m.type === "ready") {
+          engineReady = true;
+          dotEl.classList.add("ready");
+          progressEl.textContent = "Live Python arcengine ready";
+          const cb = pending.get(m.id);
+          if (cb) { cb.resolve(); pending.delete(m.id); }
+        } else if (m.type === "ok") {
+          const cb = pending.get(m.id);
+          if (cb) { cb.resolve(m.state); pending.delete(m.id); }
+        } else if (m.type === "error") {
+          const cb = pending.get(m.id);
+          if (cb) { cb.reject(new Error(m.error)); pending.delete(m.id); }
+        }
+      };
+      return send({ type: "init" });
+    }
+
+    async function loadGame(g) {
+      currentGame = g;
+      gameNameEl.textContent = g.label;
+      preview.src = `assets/games/${g.thumb}.png`;
+      preview.classList.remove("hidden");
+      steps = 0;
+      stepsEl.textContent = "0";
+      stateEl.textContent = engineReady ? "Loading…" : "Booting…";
+      if (!engineReady) return;
+      busy = true;
+      try {
+        let src = srcCache.get(g.id);
+        if (!src) {
+          src = await fetch(`assets/pygames/${g.id}.py`).then((r) => r.text());
+          srcCache.set(g.id, src);
+        }
+        const st = await send({ type: "load", source: src, cls: g.cls });
+        applyState(st);
+      } catch (err) {
+        stateEl.textContent = "Error";
+        progressEl.textContent = err.message;
+      } finally {
+        busy = false;
       }
     }
 
-    function step(dir) {
-      if (won) return;
-      const d = { up: [-1, 0], down: [1, 0], left: [0, -1], right: [0, 1] }[dir];
-      if (!d) return;
-      const nr = pos.r + d[0], nc = pos.c + d[1];
-      moves++;
-      if (nr >= 0 && nr < 8 && nc >= 0 && nc < 8 && !BASE_WALLS.has(`${nr},${nc}`) && (gateOpen || nr !== GATE.r || nc !== GATE.c)) {
-        pos = { r: nr, c: nc };
-        if (pos.r === SWITCH.r && pos.c === SWITCH.c) gateOpen = true;
-        if (pos.r === GOAL.r && pos.c === GOAL.c) won = true;
+    async function doAction(actionId, data = {}) {
+      if (!engineReady || busy) return;
+      if (!availActions.includes(actionId)) return;
+      busy = true;
+      try {
+        steps++;
+        const st = await send({ type: "step", action: actionId, data });
+        applyState(st);
+      } finally {
+        busy = false;
       }
-      renderGrid();
     }
 
-    function reset() {
-      pos = { r: 1, c: 1 };
-      gateOpen = false;
-      moves = 0;
-      won = false;
-      renderGrid();
+    async function doReset() {
+      if (!engineReady || busy) return;
+      busy = true;
+      try {
+        steps = 0;
+        const st = await send({ type: "reset" });
+        applyState(st);
+      } finally {
+        busy = false;
+      }
     }
 
-    dpadBtns.forEach((b) => b.addEventListener("click", () => step(b.dataset.dir)));
-    resetBtn?.addEventListener("click", reset);
-    revealBtn?.addEventListener("click", () => {
-      revealed = !revealed;
-      revealBtn.textContent = revealed ? "Hide Rules" : "Reveal Rules";
-      revealBtn.classList.toggle("active", revealed);
-      hintEl.textContent = revealed
-        ? "Hidden rule: Cyan = agent · Yellow = switch that removes the Orange gate · Green = level goal."
-        : "Controls: UP / DOWN / LEFT / RIGHT (real games also include SPACE, MOUSE click & UNDO).";
+    async function doUndo() {
+      if (!engineReady || busy) return;
+      busy = true;
+      try {
+        steps = Math.max(0, steps - 1);
+        const st = await send({ type: "undo" });
+        applyState(st);
+      } finally {
+        busy = false;
+      }
+    }
+
+    simDoAction = doAction;
+    simDoReset = doReset;
+
+    sw.querySelectorAll(".seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        sw.querySelectorAll(".seg-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        loadGame({ id: btn.dataset.game, cls: btn.dataset.cls, label: btn.textContent.trim(), thumb: btn.dataset.thumb });
+      });
     });
-    renderGrid();
+
+    dpadBtns.forEach((b) => b.addEventListener("click", () => doAction(parseInt(b.dataset.act, 10))));
+    act5Btn.addEventListener("click", () => doAction(5));
+    resetBtn.addEventListener("click", doReset);
+    undoBtn.addEventListener("click", doUndo);
+
+    canvas.addEventListener("click", (e) => {
+      if (!engineReady || !availActions.includes(6)) return;
+      const rect = canvas.getBoundingClientRect();
+      const x = Math.floor(((e.clientX - rect.left) / rect.width) * canvas.width);
+      const y = Math.floor(((e.clientY - rect.top) / rect.height) * canvas.height);
+      doAction(6, { x: Math.max(0, Math.min(canvas.width - 1, x)), y: Math.max(0, Math.min(canvas.height - 1, y)) });
+    });
+
+    // Boot Pyodide right away so LS20 is warm and ready on Slide 2
+    bootWorker()
+      .then(() => loadGame(currentGame))
+      .catch((err) => {
+        stateEl.textContent = "Offline";
+        progressEl.textContent = "Python runtime unavailable offline";
+      });
   }
 
   /* ------------------------------------------------------------------------
@@ -1536,6 +1774,16 @@
     }
     if (overviewModal.classList.contains("open")) return;
 
+    if (current === 1 && simDoAction) {
+      const k = e.key.toLowerCase();
+      if (k === "w") { e.preventDefault(); simDoAction(1); return; }
+      if (k === "s") { e.preventDefault(); simDoAction(2); return; }
+      if (k === "a") { e.preventDefault(); simDoAction(3); return; }
+      if (k === "d") { e.preventDefault(); simDoAction(4); return; }
+      if (k === "z") { e.preventDefault(); simDoAction(5); return; }
+      if (k === "r") { e.preventDefault(); simDoReset?.(); return; }
+    }
+
     if (e.key === "ArrowRight" || e.key === "PageDown" || (e.key === " " && tag !== "BUTTON")) {
       e.preventDefault(); goTo(current + 1);
     } else if (e.key === "ArrowLeft" || e.key === "PageUp") {
@@ -1590,7 +1838,7 @@
   }
 
   // Render everything
-  initArcMiniDemo();
+  initLiveGameSimulator();
   renderGameSplit();
   renderModelSizes();
   initPromptExplorer();

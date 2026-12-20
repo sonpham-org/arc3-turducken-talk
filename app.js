@@ -765,60 +765,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     Slide 6: One-Char Blank-Line Cache Bug Toggle
-     ------------------------------------------------------------------------ */
-  function initCacheToggle() {
-    const toggle = document.getElementById("cacheToggle");
-    if (!toggle) return;
-    const headline = document.getElementById("cacheHeadline");
-    const tokCached = document.getElementById("tokCached");
-    const tokResent = document.getElementById("tokResent");
-    const tokTail = document.getElementById("tokTail");
-    const brHit = document.getElementById("brHit");
-    const brMiss = document.getElementById("brMiss");
-
-    function setMode(state) {
-      if (state === "bug") {
-        headline.textContent = "Before fix: squeezed blank line busts prefix cache mid-answer";
-        tokCached.className = "tok-chip";
-        tokResent.className = "tok-chip bad";
-        tokResent.textContent = "\\n · 198";
-        tokTail.className = "tok-chip bad grow";
-        tokTail.textContent = "re-read every turn!";
-        brHit.style.flex = "5.5";
-        brHit.textContent = "Reused from KV cache";
-        brMiss.style.flex = "3.5";
-        brMiss.style.borderTopColor = "#eb6834";
-        brMiss.style.color = "#eb6834";
-        brMiss.textContent = "First mismatch → recomputed every turn";
-      } else {
-        headline.textContent = "After fix: byte-for-byte verbatim history extends cached prefix cleanly";
-        tokCached.className = "tok-chip ok-hi";
-        tokResent.className = "tok-chip ok-hi";
-        tokResent.textContent = "\\n\\n · 271";
-        tokTail.className = "tok-chip grow";
-        tokTail.textContent = "rest of answer (HIT!)";
-        brHit.style.flex = "8.1";
-        brHit.textContent = "95–100% reused from KV cache (+8% whole-run tok/s)";
-        brMiss.style.flex = "1.1";
-        brMiss.style.borderTopColor = "#767e86";
-        brMiss.style.color = "#767e86";
-        brMiss.textContent = "Only new turn";
-      }
-    }
-
-    toggle.querySelectorAll(".seg-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        toggle.querySelectorAll(".seg-btn").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        setMode(btn.dataset.state);
-      });
-    });
-    setMode("bug");
-  }
-
-  /* ------------------------------------------------------------------------
-     Slide 7: Board vs Kaggle Paired Delta Chart (DELTA2)
+     Slide 11: Board vs Kaggle Paired Delta Chart (DELTA2)
      ------------------------------------------------------------------------ */
   function renderDelta2(filter = "all") {
     const wrap = document.getElementById("chartDelta2");
@@ -1550,7 +1497,6 @@
   renderModelSizes();
   initPromptExplorer();
   initTrimWindowAnim();
-  initCacheToggle();
   renderDelta2("all");
   renderMemTall();
   renderStep();

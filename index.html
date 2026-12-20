@@ -43,7 +43,7 @@
             <div class="road-step s1">
               <div class="rs-k">Act I · Harness</div>
               <b>Prompt, Tools &amp; Trimming</b>
-              <span>Full system prompt, Python tool, notes memory, 140k trim/swap &amp; cache.</span>
+              <span>Full system prompt, Python tool, notes memory &amp; 140k trim/swap.</span>
             </div>
             <div class="road-step s2">
               <div class="rs-k">Act II · Memory</div>
@@ -344,89 +344,7 @@
     </section>
 
     <!-- ============================================================ -->
-    <!-- SLIDE 6 · ONE CHARACTER BROKE THE PREFIX CACHE               -->
-    <!-- ============================================================ -->
-    <section class="slide" data-section="Act I · Prefix Cache" data-title="One Blank Line Cost 8% Speed" data-time="6:00 – 7:00"
-      data-notes="Because every re-prefill costs precious wall clock, protecting the prefix cache is critical. Our favorite bug: the harness squeezed blank lines when saving the model's previous answer — turning \n\n (BPE token 271) into \n (token 198). On Turn N+1, the prefix cache broke right at that single character and recomputed the rest of every answer! Toggle 'Verbatim' to see the hit boundary snap across the entire turn: answer reuse jumped from 38% to 95–100%, turn-content tokens read fell 3.4M → 2.0M, and whole-run throughput jumped +8% with zero quality loss.">
-      <div class="slide-inner">
-        <div class="slide-head">
-          <div class="kicker orange"><span class="dot"></span>Act I · Prefix Cache Contract · Interactive</div>
-          <h2 class="slide-title">One squeezed blank line broke the KV cache on every turn</h2>
-          <p class="slide-sub">In BPE tokenization, <code>\n\n</code> is token <code>271</code> and <code>\n</code> is token <code>198</code>. Normalizing one character invalidated the rest of every prompt.</p>
-        </div>
-
-        <div class="slide-body">
-          <div class="card" style="flex: 1; justify-content: center;">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom: 14px;">
-              <div>
-                <div class="card-label" style="margin-bottom:2px;">Prefix Cache Match Simulator · Measured 10 Oct (32 games × 2 runs)</div>
-                <strong style="font-size:15px;" id="cacheHeadline">Before fix: squeezed blank line busts prefix cache mid-answer</strong>
-              </div>
-              <div class="seg-toggle" id="cacheToggle">
-                <button type="button" class="seg-btn active warn" data-state="bug">Buggy (\n · tok 198)</button>
-                <button type="button" class="seg-btn good" data-state="fix">Verbatim (\n\n · tok 271)</button>
-              </div>
-            </div>
-
-            <div class="tok-row">
-              <div class="tok-lbl">Turn N<br><span style="color:var(--muted); font-weight:400;">as cached</span></div>
-              <div class="tok-strip">
-                <span class="tok-chip">system prompt</span>
-                <span class="tok-chip">tools</span>
-                <span class="tok-chip grow">earlier turns</span>
-                <span class="tok-chip">reasoning</span>
-                <span class="tok-chip">answer …</span>
-                <span class="tok-chip" id="tokCached">\n\n · 271</span>
-                <span class="tok-chip grow">rest of answer</span>
-              </div>
-            </div>
-
-            <div class="tok-row">
-              <div class="tok-lbl">Turn N+1<br><span style="color:var(--muted); font-weight:400;">as re-sent</span></div>
-              <div class="tok-strip">
-                <span class="tok-chip">system prompt</span>
-                <span class="tok-chip">tools</span>
-                <span class="tok-chip grow">earlier turns</span>
-                <span class="tok-chip">reasoning</span>
-                <span class="tok-chip">answer …</span>
-                <span class="tok-chip bad" id="tokResent">\n · 198</span>
-                <span class="tok-chip bad grow" id="tokTail">re-read every turn!</span>
-                <span class="tok-chip new-turn">new turn</span>
-              </div>
-            </div>
-
-            <div class="cache-brackets">
-              <span></span>
-              <div class="br-bar">
-                <div class="br-hit" id="brHit" style="flex: 5.5;">Reused from KV cache</div>
-                <div class="br-miss" id="brMiss" style="flex: 3.5;">First mismatch → recomputed every turn</div>
-              </div>
-            </div>
-          </div>
-
-          <div class="metric-row">
-            <div class="metric blue">
-              <div class="m-k">Previous Answer Reused</div>
-              <div class="m-v">38% → 95–100%</div>
-              <div class="m-s">Of all turns across full run</div>
-            </div>
-            <div class="metric teal">
-              <div class="m-k">Turn-Content Tokens Read</div>
-              <div class="m-v">3.4M → 2.0M</div>
-              <div class="m-s">−41% wasted prefill compute</div>
-            </div>
-            <div class="metric green">
-              <div class="m-k">Whole-Run Speed Gain</div>
-              <div class="m-v">1,674 → 1,807</div>
-              <div class="m-s">+8% tok/s · exact, zero quality loss</div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ============================================================ -->
-    <!-- SLIDE 7 · ACT II: MEMORY OPTIMIZATION — SERVING AS-IS LIMIT  -->
+    <!-- SLIDE 6 · ACT II: MEMORY OPTIMIZATION — SERVING AS-IS LIMIT  -->
     <!-- ============================================================ -->
     <section class="slide" data-section="Act II · Memory Optimization" data-title="Serving As-Is Wall → Free VRAM Unlocks Everything" data-time="8:15 – 9:45"
       data-notes="Now Act 2: Memory Optimization — the bridge from our swapping harness into inference speed. Look at what happens if we serve Qwen3.8-Flash-Next AS IS on our 96 GB card. On vLLM (Sept 22): weights take 76.0 GiB, leaving only 13.8 GiB for KV cache (984k tokens) — enough for just 7 concurrent games and 296 tok/s! On Daniel's Oct 1 SGLang + MTP notebook: weights + drafter take 74.6 GiB, leaving only 11.6 GiB KV (1.01M tokens) — capped at 10 games and 605 tok/s! That makes our #1 systems goal crystal clear: maximize free GPU RAM. Because every freed gigabyte buys TWO wins at once: (1) larger context windows (fewer swaps and re-prefills!), AND (2) stuffing more concurrent lanes! Watch the bottom chart: pruning 1/3 of routed MoE experts (512 → 341/layer, freeing ~20–24 GiB) + NVFP4 4-bit KV cache + exact deduping (kdupe +2.04 GB, khfree +0.57 GiB, 180 Mamba slots) nearly quadrupled KV capacity from 1.01M → 3.80M tokens and scaled live concurrency from 10 → 32 games.">
@@ -1018,7 +936,7 @@
       <button type="button" class="hud-btn" id="btnOverview" title="Slide overview (G)">Slides <code>G</code></button>
       <button type="button" class="hud-btn" id="btnFullscreen" title="Fullscreen (F)">Full <code>F</code></button>
       <button type="button" class="hud-btn" id="btnPrev" aria-label="Previous slide">←</button>
-      <span class="hud-counter" id="hudCounter">01 / 17</span>
+      <span class="hud-counter" id="hudCounter">01 / 16</span>
       <button type="button" class="hud-btn" id="btnNext" aria-label="Next slide">→</button>
     </div>
   </footer>

@@ -654,8 +654,8 @@ json.dumps({
     if (!wrap) return;
     wrap.innerHTML = "";
 
-    const W = 700, H = 370;
-    const padL = 215, padR = 115, padT = 30, padB = 34;
+    const W = 735, H = 370;
+    const padL = 250, padR = 110, padT = 30, padB = 34;
     const maxScale = 220; // visual cap; clipped bars show true GB with →
     const wOf = (gb) => (Math.min(gb, maxScale) / maxScale) * (W - padL - padR);
     const rowH = (H - padT - padB) / DATA.MODEL_SIZES.length;

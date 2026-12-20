@@ -686,6 +686,34 @@
     </section>
 
     <!-- ============================================================ -->
+    <!-- SLIDE 11 · FULL SOLUTION ARCHITECTURE (INTERACTIVE DIAGRAM)  -->
+    <!-- ============================================================ -->
+    <section class="slide" data-section="Full Solution · Overview" data-title="Full Solution Architecture: Every Innovation &amp; Gain" data-time="13:00 – 14:15"
+      data-notes="Here is the entire 56.02 Gold-Medal stack in one architecture diagram — inspired by Yi-Chia Chen & Simon Frieder's 'No Silver Bullets' diagrams. Every box is live and hoverable: move the cursor across any component to inspect its exact percentage gain. Left column (A) is our Agent Harness & Scheduler: 34 admitted games overlapping 32 decode lanes (+4.7 pts), single python(code) sandbox with structured segmentation, persistent notes across 140k trim-and-refill windows, verbatim prefix + side-call KV pinning (+8.0% and +20.9% tok/s), and moving SHA-256 hashing & image copies off the scheduler loop (−96% stall). Middle column (B) is Model Compression & VRAM Budget: cutting 1/3 of routed experts (512→341, −20 GiB), W8A8 dense + 4-bit experts, NVFP4 KV cache (3.8× context to 3.80M tokens), and exact deduping (+4.4 GiB) — bringing weights from 76→46.2 GiB. Right column (C) is our Custom SGLang Kernel Stack: MoE routing/blocks (−69% / −10.5%), row-sized int8 dense GEMMs (−21–32%), sparse attention indexer & linear conv (−38% / −52%), game-tuned 4-step MTP drafters (+20.8% tok/pass), and FA4 vision + prefill graphs (−76% / −35%). Across the bottom: 177 GB Host RAM holds the 94 GB PLE table + 24 GB write-through KV (+7.5% tok/s) + SHM ring; and on the bottom-right in dashed terracotta are the four tempting speedups we deliberately rejected (3-bit experts, vocab trim, KV splicing, 8× RL) when quality gates caught silent regressions.">
+      <div class="slide-inner">
+        <div class="slide-head" style="margin-bottom: clamp(6px, 1vh, 10px);">
+          <div class="kicker"><span class="dot"></span>Full Solution · End-to-End Architecture</div>
+          <h2 class="slide-title">The full 56.02 stack: every innovation &amp; its measured gain</h2>
+          <p class="slide-sub">Hover any module (or click to pin) to inspect its percentage gain, mechanism, and precision tag — 69 shipped of 191 tested.</p>
+        </div>
+
+        <div class="slide-body" style="gap: 8px;">
+          <div class="arch-card">
+            <div class="svg-wrap" id="chartFullSolution"></div>
+          </div>
+
+          <div class="arch-inspector" id="archInspector" aria-live="polite">
+            <span class="ai-badge" id="aiBadge">OVERVIEW</span>
+            <span class="ai-title" id="aiTitle">Hover any block above to inspect its measured gain</span>
+            <span class="ai-gain" id="aiGain">3.6× SGLang · 7.3× vLLM</span>
+            <span class="ai-desc" id="aiDesc">2,150 tok/s whole-run · 465 ms/1k tok (−72%) · 32 concurrent decode lanes (34 admitted) · 56.02 Public LB</span>
+            <span class="ai-tag" id="aiTag">69 / 191 shipped</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
     <!-- SLIDE 12 · ACT IV: EIGHT RL ATTEMPTS & THINKING LENGTH       -->
     <!-- ============================================================ -->
     <section class="slide" data-section="Act IV · RL Post-Mortem" data-title="8 RL Attempts — None Beat Base" data-time="13:30 – 14:45"

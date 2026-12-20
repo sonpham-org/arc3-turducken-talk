@@ -205,7 +205,7 @@
     let y = evt.clientY + pad;
     const rect = tip.getBoundingClientRect();
     if (x + rect.width > window.innerWidth - 10) x = evt.clientX - rect.width - pad;
-    if (y + rect.height > window.innerHeight - 10) y = evt.clientY - rect.height - pad;
+    if (y + rect.height > window.innerHeight - 120) y = evt.clientY - rect.height - pad;
     tip.style.left = `${Math.max(8, x)}px`;
     tip.style.top = `${Math.max(8, y)}px`;
   }
@@ -1584,6 +1584,588 @@ json.dumps({
   }
 
   /* ------------------------------------------------------------------------
+     Slide 11: Interactive Full-Solution Architecture Diagram
+     (Fields Model / Yi-Chia Chen & Simon Frieder technical diagram style)
+     ------------------------------------------------------------------------ */
+  function renderFullSolution() {
+    const wrap = document.getElementById("chartFullSolution");
+    if (!wrap) return;
+    wrap.innerHTML = "";
+
+    const inspector = document.getElementById("archInspector");
+    const aiBadge = document.getElementById("aiBadge");
+    const aiTitle = document.getElementById("aiTitle");
+    const aiGain = document.getElementById("aiGain");
+    const aiDesc = document.getElementById("aiDesc");
+    const aiTag = document.getElementById("aiTag");
+
+    const defaultInspect = {
+      theme: "",
+      badge: "OVERVIEW",
+      title: "Hover any block above to inspect its measured gain",
+      gain: "3.6× SGLang · 7.3× vLLM",
+      desc: "2,150 tok/s whole-run · 465 ms/1k tok (−72%) · 32 concurrent decode lanes (34 admitted) · 56.02 Public LB",
+      tag: "69 / 191 shipped"
+    };
+
+    function setInspector(item) {
+      if (!inspector) return;
+      inspector.className = "arch-inspector" + (item.theme ? ` theme-${item.theme}` : "");
+      if (aiBadge) aiBadge.textContent = item.badge;
+      if (aiTitle) aiTitle.textContent = item.title;
+      if (aiGain) aiGain.textContent = item.gain;
+      if (aiDesc) aiDesc.textContent = item.desc;
+      if (aiTag) aiTag.textContent = item.tag;
+    }
+
+    const W = 1180, H = 482;
+    const svg = svgEl("svg", {
+      viewBox: `0 0 ${W} ${H}`,
+      preserveAspectRatio: "xMidYMin meet",
+      class: "arch-svg"
+    });
+
+    // Arrowhead markers
+    const defs = svgEl("defs");
+    function addMarker(id, color) {
+      const m = svgEl("marker", {
+        id, viewBox: "0 0 10 10", refX: 8.5, refY: 5,
+        markerWidth: 6.5, markerHeight: 6.5, orient: "auto-start-reverse"
+      });
+      m.appendChild(svgEl("path", { d: "M 1 1.5 L 9 5 L 1 8.5 z", fill: color }));
+      defs.appendChild(m);
+    }
+    addMarker("arrSlate", "#60728D");
+    addMarker("arrGold", "#B39236");
+    addMarker("arrIndigo", "#6B6CA8");
+    addMarker("arrTerra", "#BE8665");
+    svg.appendChild(defs);
+
+    const THEMES = {
+      cream:    { box: "#FAF8F3", stroke: "#CAB372", badgeBg: "#F2E9CE", badgeFg: "#7A5C14", nodeStroke: "#D9C99A", pillBg: "#E6F4EA", pillFg: "#166534" },
+      lavender: { box: "#F6F6FA", stroke: "#8889BA", badgeBg: "#E6E6F6", badgeFg: "#454689", nodeStroke: "#BDBEE0", pillBg: "#E6F4EA", pillFg: "#166534" },
+      slate:    { box: "#F4F5F7", stroke: "#73859E", badgeBg: "#E2E8F0", badgeFg: "#2E4360", nodeStroke: "#B5C2D3", pillBg: "#E6F4EA", pillFg: "#166534" },
+      terra:    { box: "#FAF5F3", stroke: "#BE8665", badgeBg: "#F4DFD5", badgeFg: "#9A441D", nodeStroke: "#DDB39C", pillBg: "#FDEAE4", pillFg: "#B43B15" }
+    };
+
+    // 1. Top Anchor Banner
+    svg.appendChild(svgEl("rect", {
+      x: 8, y: 4, width: W - 16, height: 38, rx: 7,
+      fill: "#F8F9FA", stroke: "#8593A8", "stroke-width": 1.2
+    }));
+    svg.appendChild(svgEl("text", {
+      x: 20, y: 20, fill: "#14171A",
+      "font-family": "Inter, sans-serif", "font-size": 12.2, "font-weight": 700
+    }, "Single-GPU Kaggle Sandbox  ·  Qwen3.8-Flash-Next (176B MoE)"));
+    svg.appendChild(svgEl("text", {
+      x: 20, y: 35, fill: "#5C5B66",
+      "font-family": "JetBrains Mono, monospace", "font-size": 10.2, "font-weight": 500
+    }, "1× RTX PRO 6000 (96 GB VRAM @ 1.54 TB/s)  +  177 GB Host RAM (48 CPU Cores @ 60 GB/s)  ·  9 Hours  ·  110 Unseen Games"));
+
+    // Right KPI outcome pill inside banner
+    svg.appendChild(svgEl("rect", {
+      x: 782, y: 10, width: 378, height: 26, rx: 13,
+      fill: "#EAF5EC", stroke: "#7BC08C", "stroke-width": 1
+    }));
+    svg.appendChild(svgEl("text", {
+      x: 971, y: 27, "text-anchor": "middle", fill: "#165A2B",
+      "font-family": "JetBrains Mono, monospace", "font-size": 10.8, "font-weight": 700
+    }, "56.02 Public LB · 2,150 tok/s · 7.3× vLLM · 3.6× SGLang"));
+
+    // Top-down connector arrows from Banner to Columns A, B, C
+    [181, 557, 966].forEach((cx) => {
+      svg.appendChild(svgEl("line", {
+        x1: cx, y1: 42, x2: cx, y2: 55,
+        stroke: "#60728D", "stroke-width": 1.3, "marker-end": "url(#arrSlate)"
+      }));
+    });
+
+    // Helper: draw section container with circular badge
+    function drawSection(x, y, w, h, letter, title, sub, themeKey, dashed = false) {
+      const th = THEMES[themeKey];
+      svg.appendChild(svgEl("rect", {
+        x, y, width: w, height: h, rx: 8,
+        fill: th.box, stroke: th.stroke, "stroke-width": 1.25,
+        "stroke-dasharray": dashed ? "4 3" : "none"
+      }));
+      // Circular letter badge
+      svg.appendChild(svgEl("circle", {
+        cx: x + 19, cy: y + 16, r: 9.5,
+        fill: th.badgeBg, stroke: th.stroke, "stroke-width": 1
+      }));
+      svg.appendChild(svgEl("text", {
+        x: x + 19, y: y + 19.5, "text-anchor": "middle", fill: th.badgeFg,
+        "font-family": "Inter, sans-serif", "font-size": 10.5, "font-weight": 800
+      }, letter));
+      svg.appendChild(svgEl("text", {
+        x: x + 34, y: y + 19.5, fill: "#14171A",
+        "font-family": "Inter, sans-serif", "font-size": 12.2, "font-weight": 700
+      }, title));
+      if (sub) {
+        svg.appendChild(svgEl("text", {
+          x: x + w - 10, y: y + 19, "text-anchor": "end", fill: "#5C5B66",
+          "font-family": "JetBrains Mono, monospace", "font-size": 9.5
+        }, sub));
+      }
+    }
+
+    // Track pinned / active state
+    let pinnedNode = null;
+    const allNodeGroups = [];
+
+    function activateNode(g, meta) {
+      allNodeGroups.forEach((el) => el.classList.remove("is-active"));
+      g.classList.add("is-active");
+      svg.classList.add("has-hover");
+      setInspector(meta);
+    }
+
+    function clearHover() {
+      if (pinnedNode) {
+        activateNode(pinnedNode.g, pinnedNode.meta);
+        return;
+      }
+      allNodeGroups.forEach((el) => el.classList.remove("is-active"));
+      svg.classList.remove("has-hover");
+      setInspector(defaultInspect);
+    }
+
+    svg.addEventListener("click", (e) => {
+      if (!e.target.closest(".arch-node") && pinnedNode) {
+        pinnedNode.g.classList.remove("is-pinned");
+        pinnedNode = null;
+        clearHover();
+      }
+    });
+
+    // Helper: draw interactive innovation sub-card
+    function drawNode(cfg) {
+      const th = THEMES[cfg.theme];
+      const g = svgEl("g", { class: "arch-node", tabindex: "0" });
+      g.appendChild(svgEl("rect", {
+        class: "node-bg",
+        x: cfg.x, y: cfg.y, width: cfg.w, height: cfg.h, rx: 6,
+        fill: "#FFFFFF", stroke: th.nodeStroke, "stroke-width": 1.1
+      }));
+
+      // Left subtle accent tick
+      g.appendChild(svgEl("rect", {
+        x: cfg.x + 1, y: cfg.y + 6, width: 3, height: cfg.h - 12, rx: 1.5,
+        fill: th.stroke, opacity: 0.75
+      }));
+
+      if (cfg.compact) {
+        // Compact chip (used in Section E)
+        g.appendChild(svgEl("text", {
+          x: cfg.x + 10, y: cfg.y + 16, fill: "#14171A",
+          "font-family": "Inter, sans-serif", "font-size": 10.6, "font-weight": 700
+        }, cfg.title));
+        g.appendChild(svgEl("rect", {
+          x: cfg.x + 8, y: cfg.y + 22, width: cfg.w - 16, height: 15, rx: 7.5,
+          fill: th.pillBg
+        }));
+        g.appendChild(svgEl("text", {
+          x: cfg.x + cfg.w / 2, y: cfg.y + 32.5, "text-anchor": "middle", fill: th.pillFg,
+          "font-family": "JetBrains Mono, monospace", "font-size": 9.3, "font-weight": 700
+        }, cfg.pill));
+      } else if (cfg.rowCard) {
+        // Horizontal bottom card (Section D): title left + compact pill top-right, unobstructed full-width subtitle below
+        const pillW = Math.max(58, cfg.pill.length * 6.0 + 12);
+        const pillX = cfg.x + cfg.w - pillW - 7;
+        const pillY = cfg.y + 5;
+
+        g.appendChild(svgEl("text", {
+          x: cfg.x + 10, y: cfg.y + 16.5, fill: "#14171A",
+          "font-family": "Inter, sans-serif", "font-size": 10.8, "font-weight": 700
+        }, cfg.title));
+
+        g.appendChild(svgEl("rect", {
+          x: pillX, y: pillY, width: pillW, height: 16, rx: 8,
+          fill: th.pillBg
+        }));
+        g.appendChild(svgEl("text", {
+          x: pillX + pillW / 2, y: pillY + 11.2, "text-anchor": "middle", fill: th.pillFg,
+          "font-family": "JetBrains Mono, monospace", "font-size": 8.9, "font-weight": 700
+        }, cfg.pill));
+
+        g.appendChild(svgEl("text", {
+          x: cfg.x + 10, y: cfg.y + 33, fill: "#5C5B66",
+          "font-family": "Inter, sans-serif", "font-size": 9.4
+        }, cfg.sub));
+      } else {
+        // Standard card with right-aligned percentage gain pill
+        const pillW = Math.max(66, cfg.pill.length * 6.6 + 14);
+        const pillX = cfg.x + cfg.w - pillW - 8;
+        const pillY = cfg.y + 7;
+
+        g.appendChild(svgEl("text", {
+          x: cfg.x + 11, y: cfg.y + 19, fill: "#14171A",
+          "font-family": "Inter, sans-serif", "font-size": 11.3, "font-weight": 700
+        }, cfg.title));
+
+        g.appendChild(svgEl("text", {
+          x: cfg.x + 11, y: cfg.y + 36, fill: "#5C5B66",
+          "font-family": "Inter, sans-serif", "font-size": 9.9
+        }, cfg.sub));
+
+        g.appendChild(svgEl("rect", {
+          x: pillX, y: pillY, width: pillW, height: 19, rx: 9.5,
+          fill: th.pillBg
+        }));
+        g.appendChild(svgEl("text", {
+          x: pillX + pillW / 2, y: pillY + 13, "text-anchor": "middle", fill: th.pillFg,
+          "font-family": "JetBrains Mono, monospace", "font-size": 9.6, "font-weight": 700
+        }, cfg.pill));
+      }
+
+      const meta = {
+        theme: cfg.theme,
+        badge: cfg.badge,
+        title: cfg.title,
+        gain: cfg.gainFull || cfg.pill,
+        desc: cfg.detail,
+        tag: cfg.tag
+      };
+
+      const tipHtml = `<b>${cfg.title}</b> · <span style="color:${cfg.theme === "terra" ? "#ff9e7a" : "#7ee7a8"}; font-family:JetBrains Mono,monospace;">${cfg.gainFull || cfg.pill}</span><br>${cfg.detail}<span class="tt-sub">${cfg.badge} · ${cfg.tag}</span>`;
+      bindTip(g, tipHtml);
+
+      g.addEventListener("mouseenter", () => activateNode(g, meta));
+      g.addEventListener("focus", () => activateNode(g, meta));
+      g.addEventListener("mouseleave", clearHover);
+      g.addEventListener("blur", clearHover);
+      g.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (pinnedNode && pinnedNode.g === g) {
+          g.classList.remove("is-pinned");
+          pinnedNode = null;
+          clearHover();
+        } else {
+          if (pinnedNode) pinnedNode.g.classList.remove("is-pinned");
+          g.classList.add("is-pinned");
+          pinnedNode = { g, meta };
+          activateNode(g, meta);
+        }
+      });
+
+      allNodeGroups.push(g);
+      svg.appendChild(g);
+    }
+
+    // 2. Column (A): Agent Harness & Scheduler (Warm Cream)
+    drawSection(8, 56, 346, 326, "A", "Agent Harness & Scheduler", "34 admitted", "cream");
+
+    const colA = [
+      {
+        title: "34 Admitted / 32 Decode Overlap",
+        sub: "2 extra games hide Python & env turnaround",
+        pill: "+4.7 pts",
+        gainFull: "+4.7 pts board",
+        detail: "Admitting 34 games over 32 live decode lanes keeps GPU saturated while agents execute Python tools and game steps.",
+        tag: "Scheduling · exact"
+      },
+      {
+        title: "Single python(code) + Segmentation",
+        sub: "current_frame.segmentation · action() · run_checked()",
+        pill: "1 tool",
+        gainFull: "Structured perception",
+        detail: "One persistent Python sandbox with connected-component segmentation, check_rule(), and multi-step scripts per turn.",
+        tag: "Harness · Act I"
+      },
+      {
+        title: "Persistent notes + 140k Trim-Refill",
+        sub: "Pinned prompt + notes; cut oldest half → re-prefill ~52k",
+        pill: "∞ horizon",
+        gainFull: "Zero rule amnesia",
+        detail: "At 140k tokens, drop oldest half of turns while keeping pinned prompt, notes, and recent turns; clean re-prefill beats splicing.",
+        tag: "Memory · exact"
+      },
+      {
+        title: "Prefix Cache + Pin Side-Calls",
+        sub: "kpinbranch · verbatim \\n\\n · lost-history fix (−66%)",
+        pill: "+20.9% / +8%",
+        gainFull: "+20.9% & +8.0% tok/s",
+        detail: "Pin side-call KV checkpoints (kpinbranch +20.9% tok/s), preserve verbatim prefix (+8.0% tok/s), and fix 48-lane lost-history re-reads (−66%).",
+        tag: "KV Reuse · exact"
+      },
+      {
+        title: "Off-Loop SHA-256 + SHM + DNS Fix",
+        sub: "Hash 205→8.5 ms · SHM 59→2.5 ms · DNS 12.8s→0",
+        pill: "−96% stall",
+        gainFull: "−96% scheduler stall",
+        detail: "Moving SHA-256 image hashing off the main scheduler loop cut a 4.2% whole-run stall by 96%; kshm (−96% copy) & kdnsfix (12.8s→0).",
+        tag: "I/O Overhead · exact"
+      }
+    ];
+    colA.forEach((n, i) => drawNode({
+      ...n, theme: "cream", badge: "A · HARNESS",
+      x: 18, y: 88 + i * 57, w: 326, h: 51
+    }));
+
+    // 3. Column (B): Model Compression & 96 GB VRAM (Soft Lavender)
+    drawSection(378, 56, 358, 326, "B", "Model Compression & VRAM", "76 → 46.2 GiB", "lavender");
+
+    const colB = [
+      {
+        title: "Expert Pruning (512 → 341 / layer)",
+        sub: "Drop least-used 1/3 routed experts per MoE layer",
+        pill: "−20 GiB",
+        gainFull: "−20 GiB VRAM (−33% experts)",
+        detail: "Dropping the least-activated third of routed experts freed ~20 GiB VRAM with negligible accuracy impact across ARC-3 games.",
+        tag: "Pruning · lossy"
+      },
+      {
+        title: "4-bit Experts + W8A8 Dense Weights",
+        sub: "AutoRound 4-bit MoE · kw8 (−7.2%) · kw8a8 (−10%)",
+        pill: "−39% wt",
+        gainFull: "76.0 → 46.2 GiB · −10% step",
+        detail: "4-bit AutoRound routed experts + 8-bit dense weights/activations (kw8 −7.2% step, kw8a8 −10% step) shrunk weights from 76 to 46.2 GiB.",
+        tag: "Quantization · lossy"
+      },
+      {
+        title: "NVFP4 4-bit KV Cache Pool",
+        sub: "11.6 GiB (1.01M) → 24.5 GiB (3.80M tok) · FP8 draft",
+        pill: "3.8× ctx",
+        gainFull: "3.8× KV tokens (+276%)",
+        detail: "NVFP4 4-bit KV (~2× per-GB density) + freed VRAM expanded cached history from 1.01M to 3.80M tokens, scaling 7→32 live lanes.",
+        tag: "KV Cache · lossy"
+      },
+      {
+        title: "Exact Dedup & Mamba Slot Trim",
+        sub: "kdupe +2.04 GB · khfree +0.57 GiB · 180 slots +1.8 GiB",
+        pill: "+4.4 GiB",
+        gainFull: "+4.4 GiB exact VRAM",
+        detail: "Deduplicated shared draft/main weights (kdupe), freed redundant 16-bit LM head (khfree), and tuned Mamba slots 212→180 (KV 3.47M→3.80M).",
+        tag: "Memory Hygiene · exact"
+      }
+    ];
+    colB.forEach((n, i) => drawNode({
+      ...n, theme: "lavender", badge: "B · MEMORY",
+      x: 388, y: 88 + i * 58, w: 338, h: 52
+    }));
+
+    // Proportional 96 GB VRAM bar inside Column (B)
+    const vramG = svgEl("g", { class: "arch-node", tabindex: "0" });
+    vramG.appendChild(svgEl("rect", {
+      class: "node-bg",
+      x: 388, y: 324, width: 338, height: 48, rx: 6,
+      fill: "#FFFFFF", stroke: THEMES.lavender.nodeStroke, "stroke-width": 1.1
+    }));
+    vramG.appendChild(svgEl("text", {
+      x: 398, y: 338, fill: "#14171A",
+      "font-family": "JetBrains Mono, monospace", "font-size": 9.8, "font-weight": 700
+    }, "Final 95 GiB VRAM Map (32 Live Lanes)"));
+    vramG.appendChild(svgEl("text", {
+      x: 718, y: 338, "text-anchor": "end", fill: "#166534",
+      "font-family": "JetBrains Mono, monospace", "font-size": 9.5, "font-weight": 700
+    }, "7 → 32 lanes"));
+
+    const barX = 398, barY = 345, barW = 318, barH = 19;
+    const segs = [
+      { label: "46.2G Wt", pct: 46.2 / 95, fill: "#6B6CA8", fg: "#FFF" },
+      { label: "24.5G NVFP4 KV", pct: 24.5 / 95, fill: "#1BAF7A", fg: "#FFF" },
+      { label: "Mamba", pct: 10.5 / 95, fill: "#D4A72C", fg: "#14171A" },
+      { label: "Buf", pct: 13.8 / 95, fill: "#CBD2DB", fg: "#334155" }
+    ];
+    let sx = barX;
+    segs.forEach((s, idx) => {
+      const sw = Math.round(barW * s.pct);
+      vramG.appendChild(svgEl("rect", {
+        x: sx, y: barY, width: idx === segs.length - 1 ? barX + barW - sx : sw - 1, height: barH,
+        rx: idx === 0 || idx === segs.length - 1 ? 3 : 0, fill: s.fill
+      }));
+      vramG.appendChild(svgEl("text", {
+        x: sx + sw / 2, y: barY + 13, "text-anchor": "middle", fill: s.fg,
+        "font-family": "JetBrains Mono, monospace", "font-size": 8.6, "font-weight": 700
+      }, s.label));
+      sx += sw;
+    });
+    const vramMeta = {
+      theme: "lavender",
+      badge: "B · VRAM MAP",
+      title: "Final 95 GiB GPU Allocation",
+      gain: "3.8× KV · 32 Lanes",
+      desc: "46.2 GiB weights (down from 76 GiB), 24.5 GiB NVFP4 KV (3.80M tokens), 10.5 GiB Mamba state (180 slots), ~14 GiB draft & CUDA graphs.",
+      tag: "96 GB RTX PRO 6000"
+    };
+    bindTip(vramG, `<b>Final 95 GiB GPU Allocation</b><br>46.2 GiB weights · 24.5 GiB NVFP4 KV (3.80M tok) · 180 Mamba slots · CUDA graphs.<span class="tt-sub">Unlocked 7 → 32 concurrent games</span>`);
+    vramG.addEventListener("mouseenter", () => activateNode(vramG, vramMeta));
+    vramG.addEventListener("mouseleave", clearHover);
+    allNodeGroups.push(vramG);
+    svg.appendChild(vramG);
+
+    // 4. Column (C): Custom SGLang Engine & Kernels (Cool Slate)
+    drawSection(760, 56, 412, 326, "C", "Custom SGLang Engine & Kernels", "35.1 ms · 32g", "slate");
+
+    const colC = [
+      {
+        title: "MoE Routing & Small-Batch Blocks",
+        sub: "kroute −69% · kbafuse −41% · kmoebm16 −10.5% · 3-exp +5%",
+        pill: "−69% / −10.5%",
+        gainFull: "−69% routing · −10.5% MoE",
+        detail: "One-kernel routing (kroute −69%), fused reroute+remap (kbafuse −41%), 16-row MoE tiles (kmoebm16 −10.5%), and batch-aware 3-expert routing (+5.0% speed).",
+        tag: "MoE Decode · exact + lossy"
+      },
+      {
+        title: "Int8 Dense GEMM, HC Glue & Output Head",
+        sub: "kw8m/x/x3 −21–32% · kfast −6.6% · khc −17% · klmh −25%",
+        pill: "−21% to −32%",
+        gainFull: "−21% to −32% GEMM · −25% head",
+        detail: "Row-sized int8 GEMM kernels (kw8m/x/x3), small 16-bit dense ops (kfast −6.6%), fused hyper-connection glue (−17% launches), single-launch int8 LM head (−25%).",
+        tag: "Dense Decode · exact + lossy"
+      },
+      {
+        title: "Sparse Attention, Indexer & Linear Conv",
+        sub: "kidx −38% · kgdn/kconv −52% · kqkvz −58% · kqsapf −18.3%",
+        pill: "−38% / −52%",
+        gainFull: "−38% idx · −52% conv · −58% QKV",
+        detail: "Faster sparse indexer (kidx −38%) + 4-bit prefetch (kpf44 −4.3%), fused GDN linear-attention conv (−52%), long-prompt tiles (−18.3%), zero-copy QKV (−58%).",
+        tag: "Attention · exact"
+      },
+      {
+        title: "Game-Tuned 4-Step MTP Spec Decode",
+        sub: "2.69 → 3.25 tok/pass · kdsamp −90% · kdext +5.2%",
+        pill: "+20.8% tok/pass",
+        gainFull: "+20.8% tok/pass · −90% sample",
+        detail: "Domain-tuned 4-step MTP drafters + kvd lifted acceptance from 2.69 to 3.25 tok/pass (+20.8%), paired with fast draft sampling (−90%) and 1-row extend (+5.2%).",
+        tag: "Speculative · exact verify"
+      },
+      {
+        title: "FA4 Vision & Prefill CUDA Graphs",
+        sub: "fa4 −76% vision · kpgraph −35% read · kglu −42% · kprefill −19%",
+        pill: "−76% / −35%",
+        gainFull: "−76% vision · −35% sm. read",
+        detail: "FlashAttention-4 vision encoder (−76%), host-sync-free prefill CUDA graphs (−35% small reads), fused prompt glue (−42%), and prefill MoE tiling (−19%).",
+        tag: "Prefill & Vision · exact + lossy"
+      }
+    ];
+    colC.forEach((n, i) => drawNode({
+      ...n, theme: "slate", badge: "C · KERNELS",
+      x: 770, y: 88 + i * 57, w: 392, h: 51
+    }));
+
+    // Horizontal arrows connecting Columns A -> B -> C
+    // A <-> C prompt/token path (routed cleanly via B gap)
+    svg.appendChild(svgEl("line", {
+      x1: 354, y1: 170, x2: 376, y2: 170,
+      stroke: "#60728D", "stroke-width": 1.4, "marker-end": "url(#arrSlate)"
+    }));
+    svg.appendChild(svgEl("line", {
+      x1: 736, y1: 170, x2: 758, y2: 170,
+      stroke: "#6B6CA8", "stroke-width": 1.4, "marker-end": "url(#arrIndigo)"
+    }));
+    svg.appendChild(svgEl("line", {
+      x1: 736, y1: 280, x2: 758, y2: 280,
+      stroke: "#6B6CA8", "stroke-width": 1.4, "marker-end": "url(#arrIndigo)"
+    }));
+    svg.appendChild(svgEl("line", {
+      x1: 376, y1: 280, x2: 354, y2: 280,
+      stroke: "#60728D", "stroke-width": 1.4, "marker-end": "url(#arrSlate)"
+    }));
+
+    // 5. Bottom Layer: (D) Host Memory & CPU Bus + (E) Quality-Gated Rejections
+    // Dashed transfer arrows between top row and bottom row
+    svg.appendChild(svgEl("line", {
+      x1: 181, y1: 382, x2: 181, y2: 403,
+      stroke: "#B39236", "stroke-width": 1.3, "stroke-dasharray": "3 2.5",
+      "marker-start": "url(#arrGold)", "marker-end": "url(#arrGold)"
+    }));
+    svg.appendChild(svgEl("line", {
+      x1: 557, y1: 382, x2: 557, y2: 403,
+      stroke: "#B39236", "stroke-width": 1.3, "stroke-dasharray": "3 2.5",
+      "marker-start": "url(#arrGold)", "marker-end": "url(#arrGold)"
+    }));
+    svg.appendChild(svgEl("text", {
+      x: 565, y: 396, fill: "#8A6B1E",
+      "font-family": "JetBrains Mono, monospace", "font-size": 8.8, "font-weight": 600
+    }, "PCIe · PLE & KV transfers"));
+
+    svg.appendChild(svgEl("line", {
+      x1: 966, y1: 382, x2: 966, y2: 403,
+      stroke: "#BE8665", "stroke-width": 1.3, "stroke-dasharray": "3 2.5",
+      "marker-end": "url(#arrTerra)"
+    }));
+    svg.appendChild(svgEl("text", {
+      x: 974, y: 396, fill: "#9A441D",
+      "font-family": "JetBrains Mono, monospace", "font-size": 8.8, "font-weight": 600
+    }, "blocked by quality gate"));
+
+    // Section (D): Host Memory & CPU Bus (Warm Cream)
+    drawSection(8, 405, 728, 73, "D", "Host Memory & CPU Runtime", "177 GB RAM · 48 Cores @ 60 GB/s", "cream");
+
+    const rowD = [
+      {
+        title: "94 GB PLE Table",
+        sub: "kpleconv chunked conv fixes OOM spike",
+        pill: "−65% RAM",
+        gainFull: "−65% peak conv RAM",
+        detail: "94 GB per-layer embedding table stays in Host RAM; chunked embedding conv (kpleconv) cut peak RAM spike by 65% and fixed OOM.",
+        tag: "Host Offload · exact"
+      },
+      {
+        title: "24 GB KV Spill",
+        sub: "khost44 async host KV write-through",
+        pill: "+7.5% tok/s",
+        gainFull: "+7.5% whole-run tok/s",
+        detail: "24 GB Host-RAM write-through KV copy (khost44) catches evicted prefix blocks across swaps and lifts whole-run throughput by +7.5%.",
+        tag: "Host KV · exact"
+      },
+      {
+        title: "SHM & 48 Cores",
+        sub: "34 Python sandboxes · kshm 59→2.5 ms",
+        pill: "−96% copy",
+        gainFull: "59 → 2.5 ms (−96% copy)",
+        detail: "Zero-copy shared-memory image ring (kshm) + 48 host cores run 34 isolated Python sandboxes and ARC game engines without blocking GPU.",
+        tag: "CPU Runtime · exact"
+      }
+    ];
+    rowD.forEach((n, i) => drawNode({
+      ...n, theme: "cream", badge: "D · HOST BUS", rowCard: true,
+      x: 18 + i * 238, y: 430, w: 230, h: 42
+    }));
+
+    // Section (E): Quality-Gated Rejections (Dashed Terracotta)
+    drawSection(760, 405, 412, 73, "E", "Quality-Gated Rejections", "tested & excluded", "terra", true);
+
+    const rowE = [
+      {
+        title: "3-bit MoE",
+        pill: "−35% think",
+        gainFull: "REJECTED · −35% thinking",
+        detail: "3-bit experts sped up decode & freed VRAM, but shrank thinking length by 35% and caused 2–5× more dropped tool calls on Kaggle.",
+        tag: "Rejected · quality loss"
+      },
+      {
+        title: "Vocab Trim",
+        pill: "1-in-5 drift",
+        gainFull: "REJECTED · 1-in-5 replies",
+        detail: "Trimming output vocabulary accelerated LM head slightly, but altered 1 in 5 agent replies and degraded real game solve rate.",
+        tag: "Rejected · output drift"
+      },
+      {
+        title: "KV Splice",
+        pill: "0/3 wins",
+        gainFull: "REJECTED · 0/3 vs refill",
+        detail: "Zero-ms KV splicing skipped the ~52k re-prefill after trimming, yet lost 0/3 head-to-head runs against clean re-prefill.",
+        tag: "Rejected · RoPE drift"
+      },
+      {
+        title: "8× RL Runs",
+        pill: "0/8 beat",
+        gainFull: "REJECTED · 0/8 beat base",
+        detail: "Eight offline RL runs (both shorter and longer thinking policies) failed to beat the base checkpoint on held-out Kaggle games.",
+        tag: "Rejected · overfit"
+      }
+    ];
+    rowE.forEach((n, i) => drawNode({
+      ...n, theme: "terra", badge: "E · REJECTED", compact: true,
+      x: 770 + i * 99, y: 430, w: 94, h: 42
+    }));
+
+    wrap.appendChild(svg);
+  }
+
+  /* ------------------------------------------------------------------------
      Slide 12: Thinking Length vs Score Change (THINK)
      ------------------------------------------------------------------------ */
   function renderThink() {
@@ -1896,6 +2478,7 @@ json.dumps({
   renderLanes();
   renderLadder();
   renderTimeChart("stacked");
+  renderFullSolution();
   renderThink();
   renderKaggle();
   buildOverview();

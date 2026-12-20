@@ -748,20 +748,38 @@
     <!-- SLIDE 12 · ACT IV: EIGHT RL ATTEMPTS & THINKING LENGTH       -->
     <!-- ============================================================ -->
     <section class="slide" data-section="Act IV · RL Post-Mortem" data-title="8 RL Attempts — None Beat Base" data-time="13:30 – 14:45"
-      data-notes="Act 4 begins with RL. We spent real money and weekends on eight training campaigns: burst LoRAs, overnight tree rollouts ($333), Evolution Strategies, merging Keith's RL LoRAs onto our int8 stack (where int8 retained only 22% of the adapter delta!), RL5, GRPO, 3-bit distillation correctors, and an overnight 8× B300 2-bit distillation run. None beat the base model on Kaggle. Look at the scatter plot on the right: every training run shifted HOW LONG the model thought before improving HOW WELL — and BOTH tails lost! Shorter thinking (RL5 −47.3%) lost 22 points; longer thinking (3-bit + corrector +45–51%) lost ~9 points by burning the 9-hour clock. Treat thinking length as a vital sign.">
+      data-notes="Act 4 begins with RL & distillation. First, here is the core process we used across our corrector & RL runs (top strip): Step 1, generate trajectories with the full-accuracy model (full 512 experts, 8-bit/FP8) so we have gold ARC-3 reasoning traces and log-probabilities. Step 2, switch to a stripped-down, faster-throughput compressed student (pruned experts / 3-bit). Step 3, retrain small LoRA adapters on top of that fast model to re-correct its behavior specifically for ARC-3 — making the re-correction deeply problem-specific to ARC board inputs! We spent real money and weekends on eight campaigns (burst LoRAs, overnight tree rollouts $333, Evolution Strategies, merged LoRAs on int8 where int8 kept only 22% of the delta, RL5, GRPO, 3-bit correctors, 8× B300 2-bit distill). None beat the base model on Kaggle. Look at the scatter plot on the right: every training run shifted HOW LONG the model thought before improving HOW WELL — and BOTH tails lost! Shorter thinking (RL5 −47.3%) lost 22 points; longer thinking (3-bit + corrector +45–51%) lost ~9 points by burning the 9-hour clock. Treat thinking length as a vital sign.">
       <div class="slide-inner">
-        <div class="slide-head">
+        <div class="slide-head" style="margin-bottom: clamp(8px, 1.1vh, 13px);">
           <div class="kicker violet"><span class="dot"></span>Act IV · RL &amp; Fine-Tuning Post-Mortem</div>
           <h2 class="slide-title">Eight RL attempts, zero Kaggle wins — thinking length is a vital sign</h2>
-          <p class="slide-sub">Every training run shifted <em>how long</em> the model thought before improving <em>how well</em> — and moving either direction hurt score.</p>
+          <p class="slide-sub">The recipe: generate with full accuracy, then LoRA-correct a faster compressed model for ARC — yet every run shifted thinking length and hurt score.</p>
         </div>
 
-        <div class="slide-body">
-          <div class="grid-2">
-            <div class="card" style="justify-content: flex-start; gap: 10px;">
+        <div class="slide-body" style="gap: 10px;">
+          <!-- 3-Step RL / LoRA Re-Correction Process Strip -->
+          <div class="rl-pipeline">
+            <div class="rlp-step">
+              <div class="rlp-k">1 · Full-Accuracy Teacher</div>
+              <div class="rlp-v">Generate trajectories with the <strong>full 8-bit / 512-expert model</strong> to capture gold ARC-3 traces &amp; target log-probs.</div>
+            </div>
+            <div class="rlp-arr">→</div>
+            <div class="rlp-step">
+              <div class="rlp-k">2 · Fast Compressed Student</div>
+              <div class="rlp-v">Move to a <strong>stripped-down, higher-TPS model</strong> (pruned experts / 3-bit / quantized) that runs much faster on 1 GPU.</div>
+            </div>
+            <div class="rlp-arr">→</div>
+            <div class="rlp-step">
+              <div class="rlp-k">3 · ARC-Specific LoRA Re-Correction</div>
+              <div class="rlp-v">Train <strong>small LoRA adapters</strong> to re-correct the fast model specifically for ARC-3 board inputs &amp; rules.</div>
+            </div>
+          </div>
+
+          <div class="grid-2" style="flex: 1 1 auto;">
+            <div class="card" style="justify-content: flex-start; gap: 8px; padding: 11px 14px;">
               <div>
-                <div class="card-label">All Eight Training Campaigns</div>
-                <table class="data-table">
+                <div class="card-label" style="margin-bottom: 4px;">All Eight Training Campaigns</div>
+                <table class="data-table rl-compact-table">
                   <thead>
                     <tr><th>Attempt</th><th>Method</th><th class="num">Measured Outcome</th></tr>
                   </thead>
@@ -778,10 +796,10 @@
                   </tbody>
                 </table>
               </div>
-              <p class="mono" style="font-size:11px; color:var(--muted); margin-top:8px;">*int8 dense layers kept only 22% of a merged LoRA adapter's weight change. Even 1st place only switched to their RL checkpoint for the final 3 hours.</p>
+              <p class="mono" style="font-size:10.5px; color:var(--muted); margin: 2px 0 0;">*int8 dense layers kept only 22% of a merged LoRA delta. Even 1st place only switched to RL for the final 3 h.</p>
             </div>
 
-            <div class="col">
+            <div class="col" style="gap: 8px;">
               <div class="chart-card" style="flex: 1;">
                 <div class="chart-head">
                   <span class="chart-title">Move Thinking Length → Score Drops Both Ways</span>
@@ -789,7 +807,7 @@
                 </div>
                 <div class="svg-wrap" id="chartThink"></div>
               </div>
-              <div class="callout orange">
+              <div class="callout orange" style="padding: 8px 12px; font-size: 12px;">
                 <strong>Both tails lose:</strong> Shorter thinking drops reasoning (<code>RL5 −47% → −22 pts</code>); longer thinking burns the 9-hour clock (<code>+45% → −8.8 pts</code>). If a change moves tokens/move by &gt;10%, assume harm.
               </div>
             </div>

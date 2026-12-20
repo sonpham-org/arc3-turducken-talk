@@ -191,44 +191,58 @@
     </section>
 
     <!-- ============================================================ -->
-    <!-- SLIDE 4 · ACT I: CONTEXT OVERFLOW, TRIMMING & SWAPPING VIDEO -->
+    <!-- SLIDE 4 · ACT I: RECREATED LEFT-PANEL CONTEXT TRIM ANIMATION -->
     <!-- ============================================================ -->
-    <section class="slide" data-section="Act I · Context Overflow &amp; Swapping" data-title="Trimming &amp; Swapping: One Game, and All 32 Lanes" data-time="3:15 – 5:15"
-      data-notes="Here is the exact visualization from our Turducken write-up showing what happens inside one lane and across the whole card. Each game runs a simple Python observe-act loop with a persistent notes file. Watch the left side: Game 1 fills its 140k context window turn by turn. When it overflows 140k, to keep the KV cache small, we remove the initial turns (~first half), keep System + Notes + the recent ~52k, re-prefill the kept tail, and keep filling again! Now watch the right side: all 32 decode lanes step together (plus 2 admitted games running Python in the 9th column), backed by the 24 GB Host-RAM write-through copy and the 76-game priority queue. Because trimming invalidates the prefix anyway, that exact overflow moment is when a lane can swap to a waiting game for free (swap, swap, swap). Briefly note KV Splicing: instead of re-prefilling the kept 52k, you can push those surviving KV blocks straight up in VRAM with zero prefill — super clean in theory, though lossy in practice (lost 3/3 on Kaggle). Use Pause or 0.5× while narrating.">
+    <section class="slide" data-section="Act I · Trimming &amp; Swapping" data-title="Context Overflow: Trim Initial Turns, Re-Prefill (or Splice), Keep Going" data-time="3:15 – 5:15"
+      data-notes="Here is how we structure trimming and swapping for one game's prompt. Watch the 140k vertical context window on the left: under the always-kept system prompt and notes, turns stack up one by one. When the next turn would overflow 140k, we have to shrink the KV cache somehow — so we cut away the initial turns (~first half), move the kept ~52k recent turns straight up under notes, and keep filling again! In Standard mode, cutting the initial turns shifts the prefix so the GPU re-prefills the kept ~52k from scratch (~340 trims/run, only 8% of the clock) — AND because the old KV prefix is already cold right at that trim boundary, that is the one free moment to swap the GPU slot with a waiting game from the queue (swap, swap, swap). Toggle 'KV Splicing' at the top of the diagram to show the shortcut: instead of re-prefilling the kept 52k, push their cached KV blocks straight up in place (0 ms prefill) and keep going — fast in theory, though lossy in practice (lost 3/3 on Kaggle).">
       <div class="slide-inner">
-        <div class="slide-head" style="margin-bottom: clamp(8px, 1.2vh, 14px);">
-          <div class="kicker"><span class="dot"></span>Act I · The Swapping Harness · Original Lane Visualization</div>
-          <h2 class="slide-title">When context overflows 140k: drop initial turns, swap/re-prefill, keep going</h2>
+        <div class="slide-head" style="margin-bottom: clamp(10px, 1.4vh, 16px);">
+          <div class="kicker"><span class="dot"></span>Act I · Context Trimming &amp; Swapping · Interactive</div>
+          <h2 class="slide-title">When context overflows 140k: cut initial turns, shrink KV, keep filling</h2>
+          <p class="slide-sub">One game's prompt inside the <code>140k</code> window — toggle between standard <strong>Re-Prefill</strong> and <strong>KV Splicing</strong>.</p>
         </div>
 
         <div class="slide-body">
-          <div style="display:grid; grid-template-columns: 1.85fr 0.85fr; gap: 16px; flex: 1 1 auto; min-height: 0; align-items: stretch;">
-            <div class="video-stage" style="padding: 6px;">
-              <div class="video-wrap">
-                <video id="trimSwapVideo" autoplay loop muted playsinline poster="assets/trim-swap-still.png">
-                  <source src="assets/trim-swap.webm" type="video/webm">
-                </video>
-                <img class="print-still" src="assets/trim-swap-still.png" alt="Trimming and swapping: one game and all 32 lanes">
+          <div class="grid-2" style="grid-template-columns: 1.08fr 1fr; gap: clamp(16px, 2vw, 28px);">
+            <!-- Left: Recreated original vertical 140k context window animation -->
+            <div class="prompt-stage">
+              <div class="prompt-controls">
+                <div class="seg-toggle" id="trimModeToggle" style="background:#efe2d3; border-color:#dfc8b2;">
+                  <button type="button" class="seg-btn active" data-mode="reread">Re-Prefill (~52k)</button>
+                  <button type="button" class="seg-btn good" data-mode="splice">KV Splicing (0 ms)</button>
+                </div>
+                <div style="display:flex; gap:5px;">
+                  <button type="button" class="hud-btn active" id="trimPlayBtn">Pause</button>
+                  <button type="button" class="hud-btn" id="trimStepBtn">Step →</button>
+                </div>
               </div>
+              <div class="prompt-svg-wrap" id="trimWindowSvgWrap"></div>
             </div>
 
+            <!-- Right: Clean structured explanation of Trimming, Swapping & Splicing -->
             <div class="col" style="justify-content: space-between;">
-              <div class="card" style="padding: 12px 14px; gap: 8px;">
-                <div class="card-label" style="margin:0;">Playback Controls</div>
-                <div style="display:flex; flex-wrap:wrap; gap:6px;">
-                  <button type="button" class="hud-btn active" id="vidPlayBtn">Pause</button>
-                  <button type="button" class="hud-btn" id="vidRestartBtn">Restart</button>
-                  <button type="button" class="hud-btn" id="vidSpeedBtn">0.5×</button>
-                </div>
-                <p style="font-size:12px;">Left: Game 1 fills <code>140k</code>, drops initial turns, re-reads <code>~52k</code>, keeps going. Right: <code>32</code> decode lanes + <code>2</code> Python, <code>24 GB</code> RAM copy, <code>76</code> queued.</p>
+              <div class="step-card">
+                <div class="sc-k">1 · Fill to Window Limit</div>
+                <h3>Turns stack under pinned <code>system prompt</code> + <code>notes</code></h3>
+                <p>Each turn adds ~5–10k tokens to the prompt. <code>system prompt</code> and harness-owned <code>notes</code> (~11k) stay pinned at the top so game rules never disappear.</p>
               </div>
 
-              <div class="callout" style="padding: 10px 13px;">
-                <strong>Overflow → Trim → Swap:</strong> Dropping initial turns (~first half) keeps KV bounded (~340 trims/run = 8% of clock) and gives a <em>free</em> slot swap while the prefix is cold. <strong>Notes</strong> survive every trim &amp; swap.
+              <div class="step-card">
+                <div class="sc-k">2 · Overflow &amp; Trim (Shrink KV)</div>
+                <h3>Cut away initial turns (~first half), keep recent ~52k</h3>
+                <p>When the next turn overflows <code>140k</code>, remove the earliest turns and slide the recent <code>~52k</code> up. Because the prefix changed, the kept 52k is re-prefilled (~340 trims/run = <strong>8%</strong> of clock), then turns keep filling again.</p>
               </div>
 
-              <div class="callout orange" style="padding: 10px 13px;">
-                <strong>KV Splicing shortcut:</strong> Instead of re-prefilling the kept 52k, push their cached KV blocks straight up in VRAM (<code>0 ms</code> prefill) — clean in theory, but lossy (lost <strong>3/3</strong> on Kaggle).
+              <div class="step-card">
+                <div class="sc-k">3 · Free Slot Swap (Swap, Swap, Swap)</div>
+                <h3>Yield the lane right after a trim — zero wasted cache</h3>
+                <p>Since trimming already invalidated the old prefix cache, a trim boundary is the one <em>free</em> moment to swap the game back to the waiting queue and pull in the next game.</p>
+              </div>
+
+              <div class="step-card splice-note">
+                <div class="sc-k" style="color:#b8461a;">4 · KV Splicing Shortcut (Optional)</div>
+                <h3>Push surviving KV blocks straight up — skip re-prefill</h3>
+                <p>Instead of re-reading the kept 52k turns, splicing shifts their cached KV blocks directly under <code>notes</code> (<code>0 ms</code> prefill). Fast in theory, but lossy RoPE/state shift lost <strong>3/3</strong> on Kaggle.</p>
               </div>
             </div>
           </div>

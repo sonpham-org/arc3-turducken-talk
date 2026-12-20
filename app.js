@@ -366,43 +366,374 @@
   }
 
   /* ------------------------------------------------------------------------
-     Slide 4: Original Turducken Trim-Swap Video Controls
+     Slide 4: Faithful Left-Panel Recreation of Turducken 140k Trim Animation
+     Exact palette, turn sizes & physics from render_trim_swap.py
      ------------------------------------------------------------------------ */
-  let trimVideo = null;
-  function initTrimVideo() {
-    trimVideo = document.getElementById("trimSwapVideo");
-    const playBtn = document.getElementById("vidPlayBtn");
-    const restartBtn = document.getElementById("vidRestartBtn");
-    const speedBtn = document.getElementById("vidSpeedBtn");
-    if (!trimVideo) return;
+  let trimAnimRunning = true;
+  let trimMode = "reread"; // "reread" | "splice"
+  let trimStepFn = null;
+
+  function initTrimWindowAnim() {
+    const wrap = document.getElementById("trimWindowSvgWrap");
+    const modeToggle = document.getElementById("trimModeToggle");
+    const playBtn = document.getElementById("trimPlayBtn");
+    const stepBtn = document.getElementById("trimStepBtn");
+    if (!wrap) return;
+
+    const WIN = 140;
+    const KEEP = 52;
+    const SYS_K = 6;
+    const NOTES_K = 5;
+    const PIN = SYS_K + NOTES_K; // 11k
+    const SIZES = [7, 5, 9, 6, 8, 6, 10, 5, 7, 8, 6, 9, 5, 7, 8, 6, 10, 7, 5, 8, 6, 9, 7, 5, 8, 6, 7, 9, 6, 8, 7, 5, 9, 6, 8];
+
+    // SVG layout coordinates (viewBox 0 0 560 470)
+    const VW = 560, VH = 470;
+    const BX0 = 84, BX1 = 368, BW = BX1 - BX0;
+    const BY0 = 32, BY1 = 454, BH = BY1 - BY0;
+    const PX_PER_K = (BH - 10) / WIN;
+
+    const svg = svgEl("svg", { viewBox: `0 0 ${VW} ${VH}`, preserveAspectRatio: "xMidYMid meet" });
+    wrap.innerHTML = "";
+    wrap.appendChild(svg);
+
+    // Static chrome: outer 140k window track + pinned system prompt + notes
+    svg.appendChild(svgEl("text", {
+      x: BX1, y: BY0 - 9, "text-anchor": "end",
+      fill: "#8f6f5c", "font-family": "JetBrains Mono, monospace", "font-size": 11.5, "font-weight": 600
+    }, "140k window"));
+
+    svg.appendChild(svgEl("rect", {
+      x: BX0, y: BY0, width: BW, height: BH, rx: 9,
+      fill: "#fdf6ee", stroke: "#e2cbb6", "stroke-width": 1.6
+    }));
+
+    // "always kept" left label
+    svg.appendChild(svgEl("text", {
+      x: BX0 - 10, y: BY0 + 20, "text-anchor": "end",
+      fill: "#8f6f5c", "font-family": "Inter, sans-serif", "font-size": 11, "font-weight": 500
+    }, "always"));
+    svg.appendChild(svgEl("text", {
+      x: BX0 - 10, y: BY0 + 34, "text-anchor": "end",
+      fill: "#8f6f5c", "font-family": "Inter, sans-serif", "font-size": 11, "font-weight": 500
+    }, "kept"));
+
+    // Pinned system prompt
+    const sysY = BY0 + 5;
+    const sysH = SYS_K * PX_PER_K - 2;
+    svg.appendChild(svgEl("rect", {
+      x: BX0 + 5, y: sysY, width: BW - 10, height: sysH, rx: 4,
+      fill: "#efe0d0", stroke: "#c8af98", "stroke-width": 1.2
+    }));
+    svg.appendChild(svgEl("text", {
+      x: BX0 + 13, y: sysY + sysH / 2 + 4, fill: "#5a3d2e",
+      "font-family": "Inter, sans-serif", "font-size": 11, "font-weight": 600
+    }, "system prompt"));
+
+    // Pinned notes
+    const notesY = sysY + sysH + 3;
+    const notesH = NOTES_K * PX_PER_K - 2;
+    svg.appendChild(svgEl("rect", {
+      x: BX0 + 5, y: notesY, width: BW - 10, height: notesH, rx: 4,
+      fill: "#f4e4ee", stroke: "#9c5a8e", "stroke-width": 1.2
+    }));
+    svg.appendChild(svgEl("text", {
+      x: BX0 + 13, y: notesY + notesH / 2 + 4, fill: "#74365f",
+      "font-family": "Inter, sans-serif", "font-size": 11, "font-weight": 600
+    }, "notes"));
+
+    const turnStartY = notesY + notesH + 4;
+    const dynamicLayer = svgEl("g");
+    svg.appendChild(dynamicLayer);
+
+    // Right-side live counter & bracket layer
+    const countNum = svgEl("text", {
+      x: BX1 + 16, y: BY0 + 36, fill: "#2a1a12",
+      "font-family": "JetBrains Mono, monospace", "font-size": 24, "font-weight": 800
+    }, "68k");
+    const countSub = svgEl("text", {
+      x: BX1 + 16, y: BY0 + 53, fill: "#8f6f5c",
+      "font-family": "Inter, sans-serif", "font-size": 11.5, "font-weight": 500
+    }, "in the prompt");
+    const statusPill = svgEl("text", {
+      x: BX1 + 16, y: BY0 + 75, fill: "#c4561f",
+      "font-family": "JetBrains Mono, monospace", "font-size": 10.5, "font-weight": 700
+    }, "");
+    svg.appendChild(countNum);
+    svg.appendChild(countSub);
+    svg.appendChild(statusPill);
+
+    const bracketLayer = svgEl("g");
+    svg.appendChild(bracketLayer);
+
+    // Simulation state
+    let turns = []; // { id, k }
+    let nextTurnId = 1;
+    let state = "grow"; // "grow" | "cut" | "collapse" | "highlight"
+    let stateElapsed = 0;
+    let cutTurns = [];
+    let keptTurns = [];
+    let dropOffsetPx = 0;
+    let lastAddedId = -1;
+
+    function resetSim() {
+      turns = [];
+      nextTurnId = 1;
+      for (let i = 0; i < 8; i++) {
+        turns.push({ id: nextTurnId, k: SIZES[(nextTurnId - 1) % SIZES.length] });
+        nextTurnId++;
+      }
+      state = "grow";
+      stateElapsed = 0;
+      cutTurns = [];
+      keptTurns = [];
+      lastAddedId = -1;
+    }
+
+    function totalK(list) {
+      return PIN + list.reduce((s, t) => s + t.k, 0);
+    }
+
+    function easeInOut(x) {
+      const c = Math.max(0, Math.min(1, x));
+      return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
+    }
+
+    function addNextOrStartTrim() {
+      const sz = SIZES[(nextTurnId - 1) % SIZES.length];
+      if (totalK(turns) + sz > WIN) {
+        // Compute kept tail (~52k) and cut initial turns
+        const kept = [];
+        let acc = 0;
+        for (let i = turns.length - 1; i >= 0; i--) {
+          if (acc + turns[i].k > KEEP) break;
+          kept.unshift(turns[i]);
+          acc += turns[i].k;
+        }
+        const cutCount = turns.length - kept.length;
+        cutTurns = turns.slice(0, cutCount);
+        keptTurns = kept;
+        dropOffsetPx = cutTurns.reduce((s, t) => s + t.k * PX_PER_K, 0);
+        state = "cut";
+        stateElapsed = 0;
+      } else {
+        turns.push({ id: nextTurnId, k: sz });
+        lastAddedId = nextTurnId;
+        nextTurnId++;
+        if (nextTurnId > 60) resetSim();
+      }
+    }
+
+    function drawTurn(x, y, h, id, k, style) {
+      const g = svgEl("g", { opacity: style.opacity ?? 1 });
+      g.appendChild(svgEl("rect", {
+        x, y, width: BW - 10, height: Math.max(8, h - 2), rx: 4,
+        fill: style.fill, stroke: style.stroke, "stroke-width": style.sw ?? 1.15,
+        "stroke-dasharray": style.dash || "none"
+      }));
+      if (h >= 13) {
+        g.appendChild(svgEl("text", {
+          x: x + 8, y: y + (h - 2) / 2 + 3.5, fill: style.txt || "#2a1a12",
+          "font-family": "Inter, sans-serif", "font-size": 10.5, "font-weight": 500
+        }, `turn ${id}`));
+        g.appendChild(svgEl("text", {
+          x: x + BW - 18, y: y + (h - 2) / 2 + 3.5, "text-anchor": "end", fill: style.kTxt || "#8f6f5c",
+          "font-family": "JetBrains Mono, monospace", "font-size": 10
+        }, `${k}k`));
+      }
+      dynamicLayer.appendChild(g);
+    }
+
+    function drawBracket(y0, y1, color, line1, line2) {
+      const bx = BX1 + 10;
+      bracketLayer.appendChild(svgEl("path", {
+        d: `M ${bx - 4} ${y0} L ${bx + 2} ${y0} L ${bx + 2} ${y1} L ${bx - 4} ${y1}`,
+        fill: "none", stroke: color, "stroke-width": 1.8
+      }));
+      const midY = (y0 + y1) / 2;
+      bracketLayer.appendChild(svgEl("text", {
+        x: bx + 10, y: midY - 2, fill: color,
+        "font-family": "Inter, sans-serif", "font-size": 11.5, "font-weight": 700
+      }, line1));
+      if (line2) {
+        bracketLayer.appendChild(svgEl("text", {
+          x: bx + 10, y: midY + 13, fill: color,
+          "font-family": "JetBrains Mono, monospace", "font-size": 10, "font-weight": 600
+        }, line2));
+      }
+    }
+
+    function render() {
+      dynamicLayer.innerHTML = "";
+      bracketLayer.innerHTML = "";
+
+      if (state === "grow") {
+        let curY = turnStartY;
+        turns.forEach((t) => {
+          const h = t.k * PX_PER_K;
+          const isNew = t.id === lastAddedId && stateElapsed < 280;
+          drawTurn(BX0 + 5, curY, h, t.id, t.k, {
+            fill: isNew ? "#f0bc9c" : "#f6d6c1",
+            stroke: "#c4561f"
+          });
+          curY += h;
+        });
+        const tot = totalK(turns);
+        countNum.textContent = `${tot}k`;
+        countNum.setAttribute("fill", tot >= 130 ? "#c4561f" : "#2a1a12");
+        statusPill.textContent = tot >= 130 ? "approaching 140k…" : "filling turn by turn";
+        statusPill.setAttribute("fill", tot >= 130 ? "#c4561f" : "#8f6f5c");
+      } else if (state === "cut") {
+        const p = easeInOut(stateElapsed / 900);
+        let curY = turnStartY;
+        const cutTop = curY;
+        cutTurns.forEach((t) => {
+          const h = t.k * PX_PER_K;
+          drawTurn(BX0 + 5 - p * 16, curY, h, t.id, t.k, {
+            fill: "#ecded0", stroke: "#bea591", dash: "4 3", opacity: 1 - p * 0.72,
+            txt: "#8f6f5c", kTxt: "#a88f7e"
+          });
+          curY += h;
+        });
+        const cutBot = curY - 2;
+        keptTurns.forEach((t) => {
+          const h = t.k * PX_PER_K;
+          drawTurn(BX0 + 5, curY, h, t.id, t.k, { fill: "#f6d6c1", stroke: "#c4561f" });
+          curY += h;
+        });
+        countNum.textContent = "140k!";
+        countNum.setAttribute("fill", "#c4561f");
+        statusPill.textContent = "OVERFLOW → cut initial turns";
+        statusPill.setAttribute("fill", "#c4561f");
+        drawBracket(cutTop + 2, cutBot, "#b8461a", "cut away", `~${cutTurns.reduce((s, t) => s + t.k, 0)}k initial turns`);
+      } else if (state === "collapse") {
+        const p = easeInOut(stateElapsed / 850);
+        const shift = dropOffsetPx * (1 - p);
+        let curY = turnStartY + shift;
+        const keptTop = curY;
+        const isSplice = trimMode === "splice";
+        keptTurns.forEach((t) => {
+          const h = t.k * PX_PER_K;
+          drawTurn(BX0 + 5, curY, h, t.id, t.k, {
+            fill: isSplice ? "#e6f7f0" : "#e5e6f5",
+            stroke: isSplice ? "#1baf7a" : "#4d56b8",
+            txt: isSplice ? "#0f6848" : "#2e3585",
+            kTxt: isSplice ? "#13795b" : "#4d56b8"
+          });
+          curY += h;
+        });
+        const keptBot = curY - 2;
+        const tot = totalK(keptTurns);
+        countNum.textContent = `${tot}k`;
+        countNum.setAttribute("fill", isSplice ? "#13795b" : "#4d56b8");
+        statusPill.textContent = isSplice ? "KV blocks pushed up ↑" : "moving kept tail up ↑";
+        statusPill.setAttribute("fill", isSplice ? "#13795b" : "#4d56b8");
+        drawBracket(
+          keptTop + 2, keptBot,
+          isSplice ? "#13795b" : "#4d56b8",
+          isSplice ? "kept ~52k, KV spliced ↑" : "kept ~52k, read again",
+          isSplice ? "0 ms prefill (lossy)" : "or swap slot here free"
+        );
+      } else if (state === "highlight") {
+        let curY = turnStartY;
+        const keptTop = curY;
+        const isSplice = trimMode === "splice";
+        keptTurns.forEach((t) => {
+          const h = t.k * PX_PER_K;
+          drawTurn(BX0 + 5, curY, h, t.id, t.k, {
+            fill: isSplice ? "#e6f7f0" : "#e5e6f5",
+            stroke: isSplice ? "#1baf7a" : "#4d56b8",
+            txt: isSplice ? "#0f6848" : "#2e3585",
+            kTxt: isSplice ? "#13795b" : "#4d56b8"
+          });
+          curY += h;
+        });
+        const keptBot = curY - 2;
+        const tot = totalK(keptTurns);
+        countNum.textContent = `${tot}k`;
+        countNum.setAttribute("fill", isSplice ? "#13795b" : "#4d56b8");
+        statusPill.textContent = isSplice ? "0 ms prefill → keep filling" : "re-prefilled → keep filling";
+        statusPill.setAttribute("fill", isSplice ? "#13795b" : "#4d56b8");
+        drawBracket(
+          keptTop + 2, keptBot,
+          isSplice ? "#13795b" : "#4d56b8",
+          isSplice ? "kept ~52k, KV spliced ↑" : "kept ~52k, read again",
+          isSplice ? "0 ms prefill (lossy)" : "free swap boundary"
+        );
+      }
+    }
+
+    function advanceState(dt) {
+      stateElapsed += dt;
+      if (state === "grow" && stateElapsed >= 520) {
+        stateElapsed = 0;
+        addNextOrStartTrim();
+      } else if (state === "cut" && stateElapsed >= 980) {
+        state = "collapse";
+        stateElapsed = 0;
+      } else if (state === "collapse" && stateElapsed >= 900) {
+        state = "highlight";
+        stateElapsed = 0;
+      } else if (state === "highlight" && stateElapsed >= 1350) {
+        turns = keptTurns.slice();
+        state = "grow";
+        stateElapsed = 0;
+      }
+      render();
+    }
+
+    trimStepFn = () => {
+      trimAnimRunning = false;
+      if (playBtn) { playBtn.textContent = "Play"; playBtn.classList.remove("active"); }
+      if (state === "grow") {
+        stateElapsed = 0;
+        addNextOrStartTrim();
+        if (state === "cut") stateElapsed = 650;
+      } else if (state === "cut") {
+        state = "collapse";
+        stateElapsed = 850;
+      } else if (state === "collapse") {
+        state = "highlight";
+        stateElapsed = 400;
+      } else {
+        turns = keptTurns.slice();
+        state = "grow";
+        stateElapsed = 0;
+      }
+      render();
+    };
+
+    let lastTs = 0;
+    function rafLoop(ts) {
+      if (!lastTs) lastTs = ts;
+      const dt = Math.min(80, ts - lastTs);
+      lastTs = ts;
+      if (trimAnimRunning && current === 3) {
+        advanceState(dt);
+      }
+      requestAnimationFrame(rafLoop);
+    }
+
+    modeToggle?.querySelectorAll(".seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        modeToggle.querySelectorAll(".seg-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        trimMode = btn.dataset.mode;
+        render();
+      });
+    });
 
     playBtn?.addEventListener("click", () => {
-      if (trimVideo.paused) {
-        trimVideo.play().catch(() => {});
-        playBtn.textContent = "Pause";
-        playBtn.classList.add("active");
-      } else {
-        trimVideo.pause();
-        playBtn.textContent = "Play";
-        playBtn.classList.remove("active");
-      }
+      trimAnimRunning = !trimAnimRunning;
+      playBtn.textContent = trimAnimRunning ? "Pause" : "Play";
+      playBtn.classList.toggle("active", trimAnimRunning);
     });
 
-    restartBtn?.addEventListener("click", () => {
-      trimVideo.currentTime = 0;
-      trimVideo.play().catch(() => {});
-      if (playBtn) {
-        playBtn.textContent = "Pause";
-        playBtn.classList.add("active");
-      }
-    });
+    stepBtn?.addEventListener("click", () => trimStepFn?.());
 
-    speedBtn?.addEventListener("click", () => {
-      const slow = trimVideo.playbackRate > 0.75;
-      trimVideo.playbackRate = slow ? 0.5 : 1.0;
-      speedBtn.textContent = slow ? "1.0×" : "0.5×";
-      speedBtn.classList.toggle("active", slow);
-    });
+    resetSim();
+    render();
+    requestAnimationFrame(rafLoop);
   }
 
   /* ------------------------------------------------------------------------
@@ -1095,10 +1426,6 @@
       if (location.hash !== h) history.replaceState(null, "", h);
     }
     overviewGrid.querySelectorAll(".ov-item").forEach((item, i) => item.classList.toggle("current", i === current));
-    if (trimVideo) {
-      if (current === 3) trimVideo.play().catch(() => {});
-      else trimVideo.pause();
-    }
     hideTip();
   }
 
@@ -1193,7 +1520,7 @@
   // Render everything
   renderGameSplit();
   renderModelSizes();
-  initTrimVideo();
+  initTrimWindowAnim();
   initCacheToggle();
   renderDelta2("all");
   renderMemTall();

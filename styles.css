@@ -659,19 +659,37 @@ code {
   font: 600 11px/1.2 var(--mono);
   color: var(--muted);
 }
-.sim-select {
-  height: 30px;
-  padding: 0 12px;
-  border-radius: 999px;
-  border: 1px solid var(--line-strong);
+.live-game-tabs {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(13, minmax(0, 1fr));
+  gap: 4px;
+}
+.g-tab {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink-2);
+  border-radius: 5px;
+  padding: 4px 0;
+  font: 600 10px/1.2 var(--mono);
+  text-align: center;
+  cursor: pointer;
+  transition: all 120ms ease;
+}
+.g-tab:hover {
+  border-color: var(--line-strong);
   background: var(--surface);
   color: var(--ink);
-  font: 600 11.5px/28px var(--mono);
-  cursor: pointer;
 }
-.sim-select:focus {
-  outline: 2px solid var(--c-decode);
-  outline-offset: 1px;
+.g-tab.active {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #ffffff;
+}
+.sim-actions-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
 }
 .sim-status-dot {
   display: inline-block;

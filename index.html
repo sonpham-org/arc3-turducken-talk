@@ -86,21 +86,7 @@
           <div class="grid-2" style="grid-template-columns: 1.28fr 0.92fr; gap: clamp(14px, 1.8vw, 24px);">
             <!-- Left: Native Live Pyodide Official ARC-AGI-3 Simulator -->
             <div class="live-game-box">
-              <div class="live-game-bar">
-                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                  <div class="seg-toggle" id="liveGameSwitch">
-                    <button type="button" class="seg-btn active" data-game="ls20-9607627b">LS20</button>
-                    <button type="button" class="seg-btn" data-game="ft09-0d8bbf25">FT09</button>
-                    <button type="button" class="seg-btn" data-game="vc33-5430563c">VC33</button>
-                    <button type="button" class="seg-btn" data-game="lp85-305b61c3">LP85</button>
-                  </div>
-                  <select class="sim-select" id="liveGameSelect" aria-label="Choose any of the 25 official public ARC-AGI-3 games"></select>
-                </div>
-                <div style="display:flex; gap:5px;">
-                  <button type="button" class="hud-btn" id="simUndoBtn" disabled>Undo</button>
-                  <button type="button" class="hud-btn" id="simResetBtn" disabled>Reset</button>
-                </div>
-              </div>
+              <div class="live-game-tabs" id="liveGameTabs" role="tablist" aria-label="All 25 official public ARC-AGI-3 games"></div>
 
               <div class="sim-stage">
                 <div class="sim-canvas-wrap">
@@ -126,8 +112,12 @@
                   </div>
 
                   <button type="button" class="hud-btn" id="simAct5Btn" style="justify-content:center;" disabled>ACTION5 <code>Z</code></button>
-                  <div class="mono" style="font-size:10.5px; color:var(--muted); line-height:1.35;">
-                    Play live: <code>W A S D</code>, click board cells, or use buttons above.
+                  <div class="sim-actions-row">
+                    <button type="button" class="hud-btn" id="simUndoBtn" style="justify-content:center;" disabled>Undo</button>
+                    <button type="button" class="hud-btn" id="simResetBtn" style="justify-content:center;" disabled>Reset</button>
+                  </div>
+                  <div class="mono" style="font-size:10.2px; color:var(--muted); line-height:1.32;">
+                    Play: <code>W A S D</code>, click board, or buttons.
                   </div>
                 </div>
               </div>

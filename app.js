@@ -267,8 +267,7 @@
   let simSelectGameById = null;
 
   function initLiveGameSimulator() {
-    const sw = document.getElementById("liveGameSwitch");
-    const sel = document.getElementById("liveGameSelect");
+    const tabsEl = document.getElementById("liveGameTabs");
     const canvas = document.getElementById("simCanvas");
     const preview = document.getElementById("simPreview");
     const gameNameEl = document.getElementById("simGameName");
@@ -281,7 +280,7 @@
     const resetBtn = document.getElementById("simResetBtn");
     const act5Btn = document.getElementById("simAct5Btn");
     const dpadBtns = Array.from(document.querySelectorAll("#simDpad button[data-act]"));
-    if (!sw || !canvas) return;
+    if (!tabsEl || !canvas) return;
 
     const ctx = canvas.getContext("2d");
     const srcCache = new Map();
@@ -562,36 +561,26 @@ json.dumps({
     simDoAction = doAction;
     simDoReset = doReset;
 
-    // Populate all 25 official public games in the dropdown
-    if (sel) {
-      sel.innerHTML = "";
-      OFFICIAL_GAME_CATALOG.forEach((g) => {
-        const opt = document.createElement("option");
-        opt.value = g.id;
-        opt.textContent = `All 25: ${g.label}`;
-        if (g.id === currentGame.id) opt.selected = true;
-        sel.appendChild(opt);
-      });
-    }
+    // Render all 25 official public games as crisp tabs
+    tabsEl.innerHTML = "";
+    OFFICIAL_GAME_CATALOG.forEach((g) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "g-tab" + (g.id === currentGame.id ? " active" : "");
+      btn.dataset.game = g.id;
+      btn.textContent = g.label;
+      btn.addEventListener("click", () => selectById(g.id));
+      tabsEl.appendChild(btn);
+    });
 
     function selectById(gid) {
       const found = OFFICIAL_GAME_CATALOG.find((g) => g.id === gid || g.thumb === gid);
       if (!found) return;
-      sw.querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.game === found.id));
-      if (sel) sel.value = found.id;
+      tabsEl.querySelectorAll(".g-tab").forEach((b) => b.classList.toggle("active", b.dataset.game === found.id));
       loadGame(found);
     }
 
     simSelectGameById = selectById;
-
-    sw.querySelectorAll(".seg-btn").forEach((btn) => {
-      btn.addEventListener("click", () => selectById(btn.dataset.game));
-    });
-
-    sel?.addEventListener("change", () => {
-      selectById(sel.value);
-      sel.blur();
-    });
 
     dpadBtns.forEach((b) => b.addEventListener("click", () => doAction(parseInt(b.dataset.act, 10))));
     act5Btn.addEventListener("click", () => doAction(5));

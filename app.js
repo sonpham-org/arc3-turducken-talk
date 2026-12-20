@@ -2602,6 +2602,171 @@ json.dumps({
   }
 
   /* ------------------------------------------------------------------------
+     Slide 12: Unified Full-Width Model Diagram (Teacher → Student → LoRA)
+     ------------------------------------------------------------------------ */
+  function renderRlProcess() {
+    const wrap = document.getElementById("chartRlProcess");
+    if (!wrap) return;
+    wrap.innerHTML = "";
+
+    const W = 1180, H = 148;
+    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "xMidYMin meet" });
+
+    // Arrowhead markers
+    const defs = svgEl("defs");
+    [["rlArrSlate", "#60728D"], ["rlArrIndigo", "#6B6CA8"], ["rlArrGold", "#B39236"]].forEach(([id, col]) => {
+      const m = svgEl("marker", { id, viewBox: "0 0 10 10", refX: 8.5, refY: 5, markerWidth: 6.5, markerHeight: 6.5, orient: "auto" });
+      m.appendChild(svgEl("path", { d: "M 1 1.5 L 9 5 L 1 8.5 z", fill: col }));
+      defs.appendChild(m);
+    });
+    svg.appendChild(defs);
+
+    // Unified Full-Bleed Outer Frame
+    svg.appendChild(svgEl("rect", {
+      x: 2, y: 2, width: W - 4, height: H - 4, rx: 8,
+      fill: "#FCFBF8", stroke: "#D8D4CC", "stroke-width": 1.1
+    }));
+
+    // Top Distillation / Target Log-Prob Bridge from Stage 1 Teacher → Stage 3 LoRA
+    svg.appendChild(svgEl("path", {
+      d: "M 176 34 L 176 15 L 972 15 L 972 32",
+      fill: "none", stroke: "#6B6CA8", "stroke-width": 1.35, "stroke-dasharray": "4 3",
+      "marker-end": "url(#rlArrIndigo)"
+    }));
+    svg.appendChild(svgEl("rect", {
+      x: 416, y: 6, width: 320, height: 18, rx: 9,
+      fill: "#F1F1FA", stroke: "#B7B8DE", "stroke-width": 0.9
+    }));
+    svg.appendChild(svgEl("text", {
+      x: 576, y: 18.2, "text-anchor": "middle", fill: "#454689",
+      "font-family": "JetBrains Mono, monospace", "font-size": 9.4, "font-weight": 700
+    }, "ARC-3 gold traces + teacher log-probs  P_teacher(y | x)"));
+
+    // Helper: Stage Header Badge
+    function drawStageBox(x, y, w, h, num, title, fill, stroke, badgeBg, badgeFg) {
+      svg.appendChild(svgEl("rect", { x, y, width: w, height: h, rx: 7, fill, stroke, "stroke-width": 1.2 }));
+      svg.appendChild(svgEl("circle", { cx: x + 16, cy: y + 14, r: 8.5, fill: badgeBg, stroke, "stroke-width": 1 }));
+      svg.appendChild(svgEl("text", { x: x + 16, y: y + 17.5, "text-anchor": "middle", fill: badgeFg, "font-family": "Inter, sans-serif", "font-size": 10, "font-weight": 800 }, num));
+      svg.appendChild(svgEl("text", { x: x + 29, y: y + 17.5, fill: "#14171A", "font-family": "Inter, sans-serif", "font-size": 11.4, "font-weight": 700 }, title));
+    }
+
+    // ------------------------------------------------------------------
+    // STAGE 1: Full-Accuracy Teacher (x = 14..346, y = 34..138)
+    // ------------------------------------------------------------------
+    drawStageBox(14, 34, 332, 104, "1", "Full-Accuracy Teacher (8-bit / Full)", "#F4F5F7", "#73859E", "#E2E8F0", "#2E4360");
+
+    // Mini ARC-3 4×4 board icon
+    const gColors = ["#14171a","#14171a","#1e93ff","#14171a", "#14171a","#ffdc00","#1e93ff","#14171a", "#4fcc30","#14171a","#14171a","#f93c31", "#14171a","#14171a","#14171a","#f93c31"];
+    svg.appendChild(svgEl("rect", { x: 24, y: 62, width: 34, height: 34, rx: 4, fill: "#14171a", stroke: "#94a3b8" }));
+    for (let r = 0; r < 4; r++) {
+      for (let c = 0; c < 4; c++) {
+        svg.appendChild(svgEl("rect", { x: 27 + c * 7, y: 65 + r * 7, width: 6, height: 6, rx: 1, fill: gColors[r * 4 + c] }));
+      }
+    }
+    svg.appendChild(svgEl("text", { x: 41, y: 108, "text-anchor": "middle", fill: "#5C5B66", "font-family": "JetBrains Mono, monospace", "font-size": 8.2, "font-weight": 600 }, "ARC-3"));
+    svg.appendChild(svgEl("line", { x1: 59, y1: 79, x2: 72, y2: 79, stroke: "#60728D", "stroke-width": 1.2, "marker-end": "url(#rlArrSlate)" }));
+
+    // Attention + GDN trunk box
+    svg.appendChild(svgEl("rect", { x: 75, y: 60, width: 82, height: 42, rx: 5, fill: "#FFFFFF", stroke: "#9AA7BA" }));
+    svg.appendChild(svgEl("text", { x: 116, y: 77, "text-anchor": "middle", fill: "#14171A", "font-family": "Inter, sans-serif", "font-size": 9.3, "font-weight": 700 }, "Attn + GDN"));
+    svg.appendChild(svgEl("text", { x: 116, y: 90, "text-anchor": "middle", fill: "#5C5B66", "font-family": "JetBrains Mono, monospace", "font-size": 8.4 }, "FP8 / BF16"));
+    svg.appendChild(svgEl("line", { x1: 157, y1: 79, x2: 170, y2: 79, stroke: "#60728D", "stroke-width": 1.2, "marker-end": "url(#rlArrSlate)" }));
+
+    // Full 512-Expert MoE Grid (all 40 cells lit!)
+    svg.appendChild(svgEl("rect", { x: 173, y: 56, width: 162, height: 50, rx: 5, fill: "#FFFFFF", stroke: "#9AA7BA" }));
+    svg.appendChild(svgEl("text", { x: 254, y: 68, "text-anchor": "middle", fill: "#2E4360", "font-family": "JetBrains Mono, monospace", "font-size": 8.6, "font-weight": 700 }, "512 / 512 Routed Experts"));
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 12; c++) {
+        svg.appendChild(svgEl("rect", {
+          x: 184 + c * 11.8, y: 73 + r * 9.5, width: 9.2, height: 7.2, rx: 1.4,
+          fill: (r + c) % 3 === 0 ? "#4C6A92" : "#8AA2C4"
+        }));
+      }
+    }
+    svg.appendChild(svgEl("text", { x: 180, y: 126, "text-anchor": "middle", fill: "#5C5B66", "font-family": "Inter, sans-serif", "font-size": 9.5 }, "48 MoE layers · max accuracy · slow throughput"));
+
+    // Arrow 1 → 2
+    svg.appendChild(svgEl("line", { x1: 346, y1: 86, x2: 398, y2: 86, stroke: "#6B6CA8", "stroke-width": 1.5, "marker-end": "url(#rlArrIndigo)" }));
+    svg.appendChild(svgEl("text", { x: 372, y: 78, "text-anchor": "middle", fill: "#454689", "font-family": "JetBrains Mono, monospace", "font-size": 8.3, "font-weight": 700 }, "prune"));
+    svg.appendChild(svgEl("text", { x: 372, y: 98, "text-anchor": "middle", fill: "#454689", "font-family": "JetBrains Mono, monospace", "font-size": 8.3, "font-weight": 700 }, "+ quant"));
+
+    // ------------------------------------------------------------------
+    // STAGE 2: Fast Compressed Student (x = 402..736, y = 34..138)
+    // ------------------------------------------------------------------
+    drawStageBox(402, 34, 334, 104, "2", "Fast Compressed Student (High TPS)", "#F6F6FA", "#8889BA", "#E6E6F6", "#454689");
+
+    // Pruned Expert Grid (1/3 experts faded/dropped!)
+    svg.appendChild(svgEl("rect", { x: 412, y: 56, width: 162, height: 50, rx: 5, fill: "#FFFFFF", stroke: "#BDBEE0" }));
+    svg.appendChild(svgEl("text", { x: 493, y: 68, "text-anchor": "middle", fill: "#454689", "font-family": "JetBrains Mono, monospace", "font-size": 8.6, "font-weight": 700 }, "512 → 341 Experts Kept"));
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 12; c++) {
+        const dropped = c >= 8; // rightmost 1/3 pruned
+        svg.appendChild(svgEl("rect", {
+          x: 423 + c * 11.8, y: 73 + r * 9.5, width: 9.2, height: 7.2, rx: 1.4,
+          fill: dropped ? "#F1F1F5" : "#7D7EB8",
+          stroke: dropped ? "#D4D4E0" : "none", "stroke-width": dropped ? 0.7 : 0,
+          "stroke-dasharray": dropped ? "1.5 1.5" : "none"
+        }));
+      }
+    }
+
+    // 3-bit / 4-bit Packed Codes Box
+    svg.appendChild(svgEl("rect", { x: 582, y: 56, width: 144, height: 50, rx: 5, fill: "#FFFFFF", stroke: "#BDBEE0" }));
+    svg.appendChild(svgEl("text", { x: 654, y: 68, "text-anchor": "middle", fill: "#454689", "font-family": "JetBrains Mono, monospace", "font-size": 8.6, "font-weight": 700 }, "3-bit / 4-bit Weights"));
+    const bits = ["010", "101", "111", "001", "110", "011"];
+    bits.forEach((b, idx) => {
+      const rx = 591 + (idx % 3) * 43;
+      const ry = 74 + Math.floor(idx / 3) * 15;
+      svg.appendChild(svgEl("rect", { x: rx, y: ry, width: 38, height: 12.5, rx: 2.5, fill: "#EDEDF7", stroke: "#B5B6DC", "stroke-width": 0.75 }));
+      svg.appendChild(svgEl("text", { x: rx + 19, y: ry + 9.2, "text-anchor": "middle", fill: "#3F407D", "font-family": "JetBrains Mono, monospace", "font-size": 8.2, "font-weight": 700 }, b));
+    });
+    svg.appendChild(svgEl("text", { x: 569, y: 126, "text-anchor": "middle", fill: "#5C5B66", "font-family": "Inter, sans-serif", "font-size": 9.5 }, "Stripped-down student · much faster TPS · precision drift"));
+
+    // Arrow 2 → 3
+    svg.appendChild(svgEl("line", { x1: 736, y1: 86, x2: 788, y2: 86, stroke: "#B39236", "stroke-width": 1.5, "marker-end": "url(#rlArrGold)" }));
+    svg.appendChild(svgEl("text", { x: 762, y: 78, "text-anchor": "middle", fill: "#7A5C14", "font-family": "JetBrains Mono, monospace", "font-size": 8.3, "font-weight": 700 }, "freeze"));
+    svg.appendChild(svgEl("text", { x: 762, y: 98, "text-anchor": "middle", fill: "#7A5C14", "font-family": "JetBrains Mono, monospace", "font-size": 8.3, "font-weight": 700 }, "base W"));
+
+    // ------------------------------------------------------------------
+    // STAGE 3: ARC-Specific LoRA Re-Correction (x = 792..1166, y = 34..138)
+    // ------------------------------------------------------------------
+    drawStageBox(792, 34, 374, 104, "3", "ARC-Specific LoRA Re-Correction", "#FAF8F3", "#CAB372", "#F2E9CE", "#7A5C14");
+
+    // Input x node
+    svg.appendChild(svgEl("text", { x: 808, y: 85, "text-anchor": "middle", fill: "#14171A", "font-family": "JetBrains Mono, monospace", "font-size": 10.5, "font-weight": 700 }, "x"));
+    // Split to frozen W (top) and LoRA A->B (bottom)
+    svg.appendChild(svgEl("path", { d: "M 816 82 L 826 82 L 826 67 L 840 67", fill: "none", stroke: "#767E86", "stroke-width": 1.2, "marker-end": "url(#rlArrSlate)" }));
+    svg.appendChild(svgEl("path", { d: "M 826 82 L 826 98 L 840 98", fill: "none", stroke: "#B39236", "stroke-width": 1.3, "marker-end": "url(#rlArrGold)" }));
+
+    // Top frozen fast weights W
+    svg.appendChild(svgEl("rect", { x: 843, y: 55, width: 146, height: 24, rx: 4.5, fill: "#F1F2F4", stroke: "#A8B0BA" }));
+    svg.appendChild(svgEl("text", { x: 916, y: 70.5, "text-anchor": "middle", fill: "#475569", "font-family": "JetBrains Mono, monospace", "font-size": 9.1, "font-weight": 700 }, "Frozen Fast W (341·3b/4b)"));
+
+    // Bottom trainable small LoRA A -> B
+    svg.appendChild(svgEl("rect", { x: 843, y: 87, width: 58, height: 22, rx: 4, fill: "#FEF3C7", stroke: "#C9962B", "stroke-width": 1.2 }));
+    svg.appendChild(svgEl("text", { x: 872, y: 101.2, "text-anchor": "middle", fill: "#7A5C14", "font-family": "JetBrains Mono, monospace", "font-size": 9.0, "font-weight": 700 }, "LoRA A"));
+    svg.appendChild(svgEl("line", { x1: 901, y1: 98, x2: 926, y2: 98, stroke: "#B39236", "stroke-width": 1.2, "marker-end": "url(#rlArrGold)" }));
+    svg.appendChild(svgEl("rect", { x: 929, y: 87, width: 60, height: 22, rx: 4, fill: "#FEF3C7", stroke: "#C9962B", "stroke-width": 1.2 }));
+    svg.appendChild(svgEl("text", { x: 959, y: 101.2, "text-anchor": "middle", fill: "#7A5C14", "font-family": "JetBrains Mono, monospace", "font-size": 9.0, "font-weight": 700 }, "LoRA B"));
+
+    // Merge at (+) circle
+    svg.appendChild(svgEl("path", { d: "M 989 67 L 1016 67 L 1016 74", fill: "none", stroke: "#767E86", "stroke-width": 1.2 }));
+    svg.appendChild(svgEl("path", { d: "M 989 98 L 1016 98 L 1016 91", fill: "none", stroke: "#B39236", "stroke-width": 1.3 }));
+    svg.appendChild(svgEl("circle", { cx: 1016, cy: 82.5, r: 8.5, fill: "#FFFFFF", stroke: "#7A5C14", "stroke-width": 1.3 }));
+    svg.appendChild(svgEl("text", { x: 1016, y: 86, "text-anchor": "middle", fill: "#7A5C14", "font-family": "JetBrains Mono, monospace", "font-size": 12, "font-weight": 800 }, "+"));
+
+    // Output pill
+    svg.appendChild(svgEl("line", { x1: 1025, y1: 82.5, x2: 1039, y2: 82.5, stroke: "#B39236", "stroke-width": 1.3, "marker-end": "url(#rlArrGold)" }));
+    svg.appendChild(svgEl("rect", { x: 1042, y: 63, width: 114, height: 39, rx: 5, fill: "#FFFFFF", stroke: "#CAB372" }));
+    svg.appendChild(svgEl("text", { x: 1099, y: 79, "text-anchor": "middle", fill: "#14171A", "font-family": "Inter, sans-serif", "font-size": 9.4, "font-weight": 700 }, "ARC-Tuned Fast"));
+    svg.appendChild(svgEl("text", { x: 1099, y: 92, "text-anchor": "middle", fill: "#9A441D", "font-family": "JetBrains Mono, monospace", "font-size": 8.4, "font-weight": 700 }, "KL −23% · 0/8 Kag"));
+
+    svg.appendChild(svgEl("text", { x: 979, y: 126, "text-anchor": "middle", fill: "#5C5B66", "font-family": "Inter, sans-serif", "font-size": 9.5 }, "Small LoRA re-corrects fast model for ARC-3 boards — but shifted thinking length"));
+
+    wrap.appendChild(svg);
+  }
+
+  /* ------------------------------------------------------------------------
      Slide 12: Thinking Length vs Score Change (THINK)
      ------------------------------------------------------------------------ */
   function renderThink() {
@@ -3412,6 +3577,7 @@ json.dumps({
   renderLadder();
   renderTimeChart("chrono");
   renderFullSolution();
+  renderRlProcess();
   renderThink();
   renderKaggle();
   buildOverview();

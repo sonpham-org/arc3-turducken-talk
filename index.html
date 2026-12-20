@@ -756,23 +756,10 @@
           <p class="slide-sub">The recipe: generate with full accuracy, then LoRA-correct a faster compressed model for ARC — yet every run shifted thinking length and hurt score.</p>
         </div>
 
-        <div class="slide-body" style="gap: 10px;">
-          <!-- 3-Step RL / LoRA Re-Correction Process Strip -->
-          <div class="rl-pipeline">
-            <div class="rlp-step">
-              <div class="rlp-k">1 · Full-Accuracy Teacher</div>
-              <div class="rlp-v">Generate trajectories with the <strong>full 8-bit / 512-expert model</strong> to capture gold ARC-3 traces &amp; target log-probs.</div>
-            </div>
-            <div class="rlp-arr">→</div>
-            <div class="rlp-step">
-              <div class="rlp-k">2 · Fast Compressed Student</div>
-              <div class="rlp-v">Move to a <strong>stripped-down, higher-TPS model</strong> (pruned experts / 3-bit / quantized) that runs much faster on 1 GPU.</div>
-            </div>
-            <div class="rlp-arr">→</div>
-            <div class="rlp-step">
-              <div class="rlp-k">3 · ARC-Specific LoRA Re-Correction</div>
-              <div class="rlp-v">Train <strong>small LoRA adapters</strong> to re-correct the fast model specifically for ARC-3 board inputs &amp; rules.</div>
-            </div>
+        <div class="slide-body" style="gap: 8px;">
+          <!-- Unified Full-Width Model Diagram: Full Teacher → Compressed Student → ARC-Specific LoRA -->
+          <div class="rl-diagram-card">
+            <div class="svg-wrap" id="chartRlProcess"></div>
           </div>
 
           <div class="grid-2" style="flex: 1 1 auto;">

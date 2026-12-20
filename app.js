@@ -389,16 +389,16 @@
     function updatePhaseLabels() {
       const labels = swapMode === "swap"
         ? [
-            ["1. Decode", "Fill active slots toward 140k"],
-            ["2. Trim @ 140k", "Drop middle, keep last 52k"],
-            ["3. Swap Slot", "Yield cold slot to queue"],
-            ["4. Re-Prefill", "Incoming game reads 52k"]
+            ["1. Overflow 140k", "Context hits window limit"],
+            ["2. Drop Initial Half", "Remove oldest turns, keep 52k"],
+            ["3. Re-Prefill Tail", "Re-read 52k (or swap slot free)"],
+            ["4. Keep Filling", "Decode resumes → refills 140k"]
           ]
         : [
-            ["1. Decode", "Fill active slots toward 140k"],
-            ["2. Drop Middle", "Evict oldest ~88k KV blocks"],
-            ["3. Splice KV Up", "Shift 52k KV in place (0 prefill)"],
-            ["4. Keep Going", "Resume immediately (lossy)"]
+            ["1. Overflow 140k", "Context hits window limit"],
+            ["2. Drop Initial Half", "Evict initial turns' KV blocks"],
+            ["3. Splice KV Up", "Push 52k KV straight up (0 prefill)"],
+            ["4. Keep Filling", "Decode resumes → refills 140k"]
           ];
       phaseStrip.querySelectorAll(".phase-pill").forEach((pill, i) => {
         pill.innerHTML = `<strong>${labels[i][0]}</strong>${labels[i][1]}`;
@@ -412,34 +412,33 @@
       const gNext = 35 + (swapCycle % 6);
       const pad = (n) => (n < 10 ? `0${n}` : `${n}`);
 
-      // Build 3 visible active slots representing the GPU's active lanes
       let slot1;
       if (swapMode === "swap") {
         if (swapPhase === 0) {
-          slot1 = { id: `Game #${pad(gA)}`, sub: "Slot 1", sys: 12, old: 54, tail: 34, oldCls: "", tailCls: "", state: "140k FULL", stateCls: "hot" };
+          slot1 = { id: `Game #${pad(gA)}`, sub: "Slot 1", sys: 12, old: 50, tail: 38, oldCls: "", tailCls: "", oldTxt: "initial turns (~half)", tailTxt: "recent 52k", state: "140k OVERFLOW!", stateCls: "hot" };
         } else if (swapPhase === 1) {
-          slot1 = { id: `Game #${pad(gA)}`, sub: "Slot 1", sys: 12, old: 54, tail: 34, oldCls: "dropping", tailCls: "", state: "TRIM → 52k", stateCls: "hot" };
+          slot1 = { id: `Game #${pad(gA)}`, sub: "Slot 1", sys: 12, old: 50, tail: 38, oldCls: "dropping", tailCls: "", oldTxt: "✕ drop initial turns", tailTxt: "keep 52k", state: "SHRINK KV", stateCls: "hot" };
         } else if (swapPhase === 2) {
-          slot1 = { id: `Game #${pad(gNext)}`, sub: "Slot 1", sys: 12, old: 0, tail: 0, oldCls: "", tailCls: "", state: "SWAPPED IN", stateCls: "blue" };
+          slot1 = { id: `Game #${pad(gA)}`, sub: "Slot 1", sys: 12, old: 0, tail: 38, oldCls: "", tailCls: "reread", oldTxt: "", tailTxt: "re-prefill 52k tail", state: "RE-PREFILL", stateCls: "hot" };
         } else {
-          slot1 = { id: `Game #${pad(gNext)}`, sub: "Slot 1", sys: 12, old: 0, tail: 38, oldCls: "", tailCls: "reread", state: "RE-PREFILL 52k", stateCls: "hot" };
+          slot1 = { id: `Game #${pad(gA)}`, sub: "Slot 1", sys: 12, old: 38, tail: 26, oldCls: "", tailCls: "", oldTxt: "kept 52k (cached)", tailTxt: "+ new turns…", state: "FILLING → 140k", stateCls: "blue" };
         }
       } else {
         if (swapPhase === 0) {
-          slot1 = { id: `Game #${pad(gA)}`, sub: "Slot 1", sys: 12, old: 54, tail: 34, oldCls: "", tailCls: "", state: "140k FULL", stateCls: "hot" };
+          slot1 = { id: `Game #${pad(gA)}`, sub: "Slot 1", sys: 12, old: 50, tail: 38, oldCls: "", tailCls: "", oldTxt: "initial turns (~half)", tailTxt: "recent 52k", state: "140k OVERFLOW!", stateCls: "hot" };
         } else if (swapPhase === 1) {
-          slot1 = { id: `Game #${pad(gA)}`, sub: "Slot 1", sys: 12, old: 54, tail: 34, oldCls: "dropping", tailCls: "", state: "DROP 88k", stateCls: "hot" };
+          slot1 = { id: `Game #${pad(gA)}`, sub: "Slot 1", sys: 12, old: 50, tail: 38, oldCls: "dropping", tailCls: "", oldTxt: "✕ drop initial KV", tailTxt: "keep 52k KV", state: "EVICT HALF", stateCls: "hot" };
         } else if (swapPhase === 2) {
-          slot1 = { id: `Game #${pad(gA)}`, sub: "Slot 1", sys: 12, old: 0, tail: 36, oldCls: "", tailCls: "spliced", state: "SPLICED ↑", stateCls: "teal" };
+          slot1 = { id: `Game #${pad(gA)}`, sub: "Slot 1", sys: 12, old: 0, tail: 38, oldCls: "", tailCls: "spliced", oldTxt: "", tailTxt: "← splice 52k KV up!", state: "0ms PREFILL", stateCls: "teal" };
         } else {
-          slot1 = { id: `Game #${pad(gA)}`, sub: "Slot 1", sys: 12, old: 0, tail: 46, oldCls: "", tailCls: "spliced", state: "0ms PREFILL", stateCls: "teal" };
+          slot1 = { id: `Game #${pad(gA)}`, sub: "Slot 1", sys: 12, old: 38, tail: 28, oldCls: "", tailCls: "spliced", oldTxt: "spliced 52k KV", tailTxt: "+ new turns…", state: "FILLING → 140k", stateCls: "teal" };
         }
       }
 
       const slots = [
         slot1,
-        { id: "Game #12", sub: "Slot 2", sys: 12, old: 36 + swapPhase * 3, tail: 26, oldCls: "", tailCls: "", state: `${94 + swapPhase * 4}k decode`, stateCls: "blue" },
-        { id: "Game #27", sub: "Slot 3", sys: 12, old: 22 + swapPhase * 3, tail: 24, oldCls: "", tailCls: "", state: `${74 + swapPhase * 4}k decode`, stateCls: "blue" }
+        { id: "Game #12", sub: "Slot 2", sys: 12, old: 34 + swapPhase * 4, tail: 24, oldCls: "", tailCls: "", oldTxt: "earlier turns", tailTxt: "recent", state: `${88 + swapPhase * 6}k filling`, stateCls: "blue" },
+        { id: "Game #27", sub: "Slot 3", sys: 12, old: 20 + swapPhase * 4, tail: 22, oldCls: "", tailCls: "", oldTxt: "earlier", tailTxt: "recent", state: `${66 + swapPhase * 6}k filling`, stateCls: "blue" }
       ];
 
       slotsEl.innerHTML = "";
@@ -450,35 +449,26 @@
           <div class="slot-id">${s.id}<small>${s.sub}</small></div>
           <div class="slot-track">
             <div class="slot-seg sys" style="width:${s.sys}%">Notes</div>
-            <div class="slot-seg old ${s.oldCls}" style="width:${s.old}%">${s.old >= 22 ? (s.oldCls ? "drop ~88k" : "old turns") : ""}</div>
-            <div class="slot-seg tail ${s.tailCls}" style="width:${s.tail}%">${s.tail >= 20 ? (s.tailCls === "reread" ? "re-prefill 52k" : s.tailCls === "spliced" ? "KV spliced ↑" : "last 52k") : ""}</div>
+            <div class="slot-seg old ${s.oldCls}" style="width:${s.old}%">${s.old >= 18 ? s.oldTxt : ""}</div>
+            <div class="slot-seg tail ${s.tailCls}" style="width:${s.tail}%">${s.tail >= 18 ? s.tailTxt : ""}</div>
           </div>
           <div class="slot-state ${s.stateCls}">${s.state}</div>
         `;
         slotsEl.appendChild(row);
       });
 
-      // Bridge highlights
       bridgeOut.className = "swap-badge" + (swapMode === "swap" && swapPhase === 2 ? " active" : "");
-      bridgeIn.className = "swap-badge" + (swapMode === "swap" && (swapPhase === 2 || swapPhase === 3) ? " active" : swapMode === "splice" && swapPhase === 2 ? " splice-active" : "");
-      bridgeOut.innerHTML = swapMode === "swap" ? `OUT →<br>Game #${pad(gA)}` : "NO SWAP<br>IN-PLACE";
-      bridgeIn.innerHTML = swapMode === "swap" ? `← IN<br>Game #${pad(gNext)}` : "KV SHIFT<br>0ms PREFILL";
+      bridgeIn.className = "swap-badge" + (swapMode === "swap" && swapPhase === 2 ? " active" : swapMode === "splice" && swapPhase === 2 ? " splice-active" : "");
+      bridgeOut.innerHTML = swapMode === "swap" ? `OPTIONAL<br>SWAP OUT` : `IN-PLACE<br>SHRINK`;
+      bridgeIn.innerHTML = swapMode === "swap" ? `WAIT GAME<br>SWAPS IN` : `KV SPLICE<br>0ms PREFILL`;
 
-      // Queue list
       queueEl.innerHTML = "";
-      const qItems = swapMode === "swap" && swapPhase >= 2
-        ? [
-            { txt: `Game #${pad(gNext + 1)}`, badge: "next up", cls: "" },
-            { txt: `Game #${pad(gNext + 2)}`, badge: "52k kept", cls: "" },
-            { txt: `Game #${pad(gA)}`, badge: "re-queued", cls: "parked" },
-            { txt: "+ 73 more waiting", badge: "priority Q", cls: "" }
-          ]
-        : [
-            { txt: `Game #${pad(gNext)}`, badge: swapMode === "swap" && swapPhase === 1 ? "ready →" : "next up", cls: swapMode === "swap" && swapPhase === 1 ? "entering" : "" },
-            { txt: `Game #${pad(gNext + 1)}`, badge: "52k kept", cls: "" },
-            { txt: `Game #${pad(gNext + 2)}`, badge: "unstarted", cls: "" },
-            { txt: "+ 73 more waiting", badge: "priority Q", cls: "" }
-          ];
+      const qItems = [
+        { txt: `Game #${pad(gNext)}`, badge: swapMode === "swap" && swapPhase === 2 ? "can swap in!" : "waiting", cls: swapMode === "swap" && swapPhase === 2 ? "entering" : "" },
+        { txt: `Game #${pad(gNext + 1)}`, badge: "52k kept", cls: "" },
+        { txt: `Game #${pad(gNext + 2)}`, badge: "unstarted", cls: "" },
+        { txt: "+ 73 more waiting", badge: "priority Q", cls: "" }
+      ];
       qItems.forEach((q) => {
         const div = document.createElement("div");
         div.className = `q-pill ${q.cls}`;
@@ -486,19 +476,18 @@
         queueEl.appendChild(div);
       });
 
-      // Live caption
       const captions = swapMode === "swap"
         ? [
-            `Phase 1/4 · Active lanes decode together. Game #${pad(gA)} reaches the 140k context limit.`,
-            `Phase 2/4 · Trim drops ~88k old turns, keeping System + Notes + last 52k. Its old KV prefix is now invalid anyway.`,
-            `Phase 3/4 · Swap is FREE right after a trim: Game #${pad(gA)} rejoins the queue and Game #${pad(gNext)} claims Slot 1.`,
-            `Phase 4/4 · Game #${pad(gNext)} re-prefills its kept 52k tokens (~340 trims/run = 50% of prompt tokens, 8% of wall clock).`
+            `Phase 1/4 · Game #${pad(gA)} overflows the 140k window. To keep KV cache bounded, we must shrink it.`,
+            `Phase 2/4 · Remove the initial turns (~first half), keeping System + Notes + recent 52k tail. Old KV prefix no longer matches.`,
+            `Phase 3/4 · Re-prefill the kept 52k tail from scratch (~340 trims/run = 8% of clock) — or yield Slot 1 to a queued game for free!`,
+            `Phase 4/4 · With KV cache shrunk back to 52k, Game #${pad(gA)} keeps decoding & filling new turns toward 140k again.`
           ]
         : [
-            `Phase 1/4 · Active lanes decode together. Game #${pad(gA)} reaches the 140k context limit.`,
-            `Phase 2/4 · Instead of re-prefilling, drop the middle ~88k KV cache pages from VRAM.`,
-            `Phase 3/4 · KV Splicing shifts the surviving 52k KV blocks straight up next to System + Notes — 0 ms prefill!`,
-            `Phase 4/4 · Instant resume without re-reading — appealing in theory, but RoPE/state mismatch lost 3/3 on Kaggle.`
+            `Phase 1/4 · Game #${pad(gA)} overflows the 140k window. Can we shrink the KV cache without re-prefilling?`,
+            `Phase 2/4 · Evict the initial turns' (~first half) KV cache blocks directly from VRAM.`,
+            `Phase 3/4 · KV Splicing pushes the surviving 52k KV blocks straight up next to System + Notes — 0 ms prefill!`,
+            `Phase 4/4 · Game #${pad(gA)} keeps filling new turns immediately — fast in theory, but lossy (lost 3/3 on Kaggle).`
           ];
       captionEl.textContent = captions[swapPhase];
     }

@@ -35,6 +35,7 @@
     ],
 
     TIME: [
+      { d: "21 Sep", n: "First Flash-Next notebook", tok: 240, lanes: 7, unbucketed: true, totalMs: 4167 },
       { d: "1 Oct", n: "Daniel's notebook", tok: 605, lanes: 10, acc: 2.69, step: 32.3, p: { decode: 1138, fresh: 147.5, reread: 111.8, perread: 103, idle: 152.2 } },
       { d: "3 Oct", n: "+ RAM tier, tuned drafter", tok: 648, lanes: 10, acc: 2.89, step: 32.7, p: { decode: 1086.9, fresh: 141.8, reread: 96.7, perread: 103.4, idle: 113.8 } },
       { d: "6 Oct", n: "+ 8-bit weights, exact kernels", tok: 992, lanes: 12, acc: 3.06, step: 28.3, p: { decode: 761.3, fresh: 83.6, reread: 86.2, perread: 54.8, idle: 22.9 } },
@@ -1480,51 +1481,68 @@ json.dumps({
 
     if (mode === "stacked") {
       legend.style.visibility = "visible";
-      const W = 1120, H = 310;
-      const padL = 220, padR = 132, padT = 14, padB = 26;
+      const W = 1120, H = 326;
+      const padL = 232, padR = 172, padT = 12, padB = 26;
       const rowH = (H - padT - padB) / DATA.TIME.length;
-      const maxMs = 1750;
+      const maxMs = 4300;
       const wOf = (ms) => (ms / maxMs) * (W - padL - padR);
       const colors = { decode: "#2a78d6", fresh: "#eb6834", reread: "#1baf7a", perread: "#6250d6", idle: "#eda100" };
       const keys = ["decode", "fresh", "reread", "perread", "idle"];
       const labels = { decode: "Decode", fresh: "New turn", reread: "Re-read", perread: "Per-read + stalls", idle: "Idle lanes" };
 
       const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "xMidYMin meet" });
-      [0, 400, 800, 1200, 1600].forEach((t) => {
+      [0, 1000, 2000, 3000, 4000].forEach((t) => {
         const x = padL + wOf(t);
         svg.appendChild(svgEl("line", { x1: x, y1: padT, x2: x, y2: H - padB, stroke: "#e5e8e2", "stroke-dasharray": t ? "3 3" : "none" }));
-        svg.appendChild(svgEl("text", { x, y: H - 6, "text-anchor": "middle", fill: "#767e86", "font-family": "JetBrains Mono, monospace", "font-size": 11 }, `${t} ms`));
+        svg.appendChild(svgEl("text", { x, y: H - 6, "text-anchor": "middle", fill: "#767e86", "font-family": "JetBrains Mono, monospace", "font-size": 11 }, `${t.toLocaleString()} ms`));
       });
 
       DATA.TIME.forEach((r, i) => {
         const y = padT + i * rowH;
-        const bh = Math.min(26, rowH - 10);
+        const bh = Math.min(24, rowH - 9);
         const by = y + (rowH - bh) / 2;
         const g = svgEl("g");
         if (r.star) g.appendChild(svgEl("rect", { x: 4, y: y + 1, width: W - 8, height: rowH - 2, rx: 5, fill: "#eaf5ec" }));
+        if (r.unbucketed) g.appendChild(svgEl("rect", { x: 4, y: y + 1, width: W - 8, height: rowH - 2, rx: 5, fill: "#fdf3ee" }));
 
         g.appendChild(svgEl("text", {
           x: padL - 12, y: by + bh / 2 + 4, "text-anchor": "end",
-          fill: r.star ? "#1f6b30" : r.ghost ? "#767e86" : "#14171a",
-          "font-family": "Inter, sans-serif", "font-size": 12.5, "font-weight": r.star ? 700 : 500
+          fill: r.star ? "#1f6b30" : r.unbucketed ? "#b8461a" : r.ghost ? "#767e86" : "#14171a",
+          "font-family": "Inter, sans-serif", "font-size": 12.2, "font-weight": (r.star || r.unbucketed) ? 700 : 500
         }, `${r.d} · ${r.n}`));
 
         let curX = padL, total = 0;
-        keys.forEach((k) => {
-          const v = r.p[k];
-          total += v;
-          const segW = wOf(v);
-          const rect = svgEl("rect", { x: curX, y: by, width: Math.max(1, segW - 1), height: bh, rx: 2, fill: colors[k], opacity: r.ghost ? 0.55 : 1 });
-          bindTip(rect, `<b>${r.d} · ${r.n}</b><br>${labels[k]}: <b>${v.toFixed(1)} ms / 1k tok</b><br>Total: <b>${Math.round(total)} ms</b> (${r.tok.toLocaleString()} tok/s · ${r.lanes}g · ${r.acc} tok/pass)`);
+        if (r.unbucketed) {
+          total = r.totalMs;
+          const segW = wOf(total);
+          const rect = svgEl("rect", {
+            x: curX, y: by, width: segW, height: bh, rx: 3,
+            fill: "#d67a52", stroke: "#b8461a", "stroke-width": 1, "stroke-dasharray": "4 2.5"
+          });
+          bindTip(rect, `<b>${r.d} · ${r.n}</b><br>Initial unoptimized Qwen3.8-Flash-Next baseline: <b>${r.tok} tok/s</b><br>Total wall-clock: <b>${total.toLocaleString()} ms / 1k tok</b> (9.0× slower than 56.02)<span class="tt-sub">Pre-SGLang baseline — unbucketed total wall-clock</span>`);
           g.appendChild(rect);
+          g.appendChild(svgEl("text", {
+            x: curX + segW / 2, y: by + bh / 2 + 3.5, "text-anchor": "middle",
+            fill: "#ffffff", "font-family": "JetBrains Mono, monospace", "font-size": 10.2, "font-weight": 700
+          }, "First Qwen3.8-Flash-Next baseline · 9.0× slower than final"));
           curX += segW;
-        });
+        } else {
+          keys.forEach((k) => {
+            const v = r.p[k];
+            total += v;
+            const segW = wOf(v);
+            const rect = svgEl("rect", { x: curX, y: by, width: Math.max(1, segW - 1), height: bh, rx: 2, fill: colors[k], opacity: r.ghost ? 0.55 : 1 });
+            bindTip(rect, `<b>${r.d} · ${r.n}</b><br>${labels[k]}: <b>${v.toFixed(1)} ms / 1k tok</b><br>Total: <b>${Math.round(total).toLocaleString()} ms</b> (${r.tok.toLocaleString()} tok/s · ${r.lanes}g · ${r.acc} tok/pass)`);
+            g.appendChild(rect);
+            curX += segW;
+          });
+        }
 
         g.appendChild(svgEl("text", {
           x: curX + 8, y: by + bh / 2 + 4,
-          fill: r.star ? "#1f6b30" : "#14171a",
-          "font-family": "JetBrains Mono, monospace", "font-size": 11.5, "font-weight": 700
-        }, `${Math.round(total)} ms · ${r.tok.toLocaleString()} tok/s`));
+          fill: r.star ? "#1f6b30" : r.unbucketed ? "#b8461a" : "#14171a",
+          "font-family": "JetBrains Mono, monospace", "font-size": 11.3, "font-weight": 700
+        }, `${Math.round(total).toLocaleString()} ms · ${r.tok.toLocaleString()} tok/s${r.star ? " ★" : ""}`));
         svg.appendChild(g);
       });
       wrap.appendChild(svg);

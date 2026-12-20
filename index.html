@@ -557,12 +557,12 @@
     <!-- SLIDE 10 · ACT III: WALL-CLOCK BREAKDOWN + WATERFALLS        -->
     <!-- ============================================================ -->
     <section class="slide" data-section="Act III · Inference Optimization" data-title="Every Millisecond per 1,000 Tokens" data-time="11:00 – 12:15"
-      data-notes="Once memory unlocked 32 lanes, Act 3 is pure inference engineering across 191 named speed ideas (69 shipped). Crucially, we measured WHOLE-RUN wall-clock milliseconds per 1,000 generated tokens from SGLang logs — not just single-step decode numbers, which hide prefill and host stalls. Across October, total wall-clock per 1,000 tokens fell 72% (1,653 → 465 ms): Decode −71% (1,138 → 330 ms), Prefill −72% (259 → 74 ms), Overhead −76% (255 → 61 ms). Use the tabs above to inspect the stage-by-stage waterfall for any bucket.">
+      data-notes="Once memory unlocked 32 lanes, Act 3 is pure inference engineering across 191 named speed ideas (69 shipped). Look at the top bar first: our very first Qwen3.8-Flash-Next notebook only achieved ~240 tokens/sec — 4,167 ms of wall-clock time per 1,000 generated tokens! Moving to Daniel's SGLang + MTP notebook brought that to 605 tok/s (1,653 ms/1k). From there, we measured WHOLE-RUN wall-clock milliseconds per 1,000 generated tokens from SGLang logs across October, cutting total wall-clock another 72% (1,653 → 465 ms) — for an 89% total reduction (9.0× speedup!) from our first notebook: Decode −71% (1,138 → 330 ms), Prefill −72% (259 → 74 ms), Overhead −76% (255 → 61 ms). Use the tabs above to inspect each bucket's waterfall.">
       <div class="slide-inner">
         <div class="slide-head">
           <div class="kicker blue"><span class="dot"></span>Act III · Inference Optimization · Interactive</div>
-          <h2 class="slide-title">Cutting wall-clock per 1,000 tokens by 72% across all 3 buckets</h2>
-          <p class="slide-sub">Measured from full 2–4 hour SGLang logs (191 named speed changes tested, 69 shipped). Switch tabs to inspect each bucket's waterfall.</p>
+          <h2 class="slide-title">From 240 → 2,150 tok/s: cutting wall-clock per 1,000 tokens by 89%</h2>
+          <p class="slide-sub">First <code>Qwen3.8-Flash-Next</code> notebook (240 tok/s · 4,167 ms/1k) → SGLang baseline (605 tok/s) → 56.02 stack (2,150 tok/s · 465 ms/1k).</p>
         </div>
 
         <div class="slide-body">

@@ -554,67 +554,14 @@
     </section>
 
     <!-- ============================================================ -->
-    <!-- SLIDE 10 · ACT III: WALL-CLOCK BREAKDOWN + WATERFALLS        -->
+    <!-- SLIDE 9 · KERNEL OPTIMIZATION: COMPOUND INTEREST LEDGER      -->
     <!-- ============================================================ -->
-    <section class="slide" data-section="Act III · Inference Optimization" data-title="Every Millisecond per 1,000 Tokens" data-time="11:00 – 12:15"
-      data-notes="Once memory unlocked 32 lanes, Act 3 is pure inference engineering across 191 named speed ideas (69 shipped). Look at the top bar first: our very first Qwen3.8-Flash-Next notebook only achieved ~240 tokens/sec — 4,167 ms of wall-clock time per 1,000 generated tokens! Moving to Daniel's SGLang + MTP notebook brought that to 605 tok/s (1,653 ms/1k). From there, we measured WHOLE-RUN wall-clock milliseconds per 1,000 generated tokens from SGLang logs across October, cutting total wall-clock another 72% (1,653 → 465 ms) — for an 89% total reduction (9.0× speedup!) from our first notebook: Decode −71% (1,138 → 330 ms), Prefill −72% (259 → 74 ms), Overhead −76% (255 → 61 ms). Use the tabs above to inspect each bucket's waterfall.">
-      <div class="slide-inner">
-        <div class="slide-head">
-          <div class="kicker blue"><span class="dot"></span>Act III · Inference Optimization · Interactive</div>
-          <h2 class="slide-title">From 240 → 2,150 tok/s: cutting wall-clock per 1,000 tokens by 89%</h2>
-          <p class="slide-sub">First <code>Qwen3.8-Flash-Next</code> notebook (240 tok/s · 4,167 ms/1k) → SGLang baseline (605 tok/s) → 56.02 stack (2,150 tok/s · 465 ms/1k).</p>
-        </div>
-
-        <div class="slide-body">
-          <div class="metric-row">
-            <div class="metric blue">
-              <div class="m-k">Decode / 1k tokens</div>
-              <div class="m-v">1,138 → 330 ms</div>
-              <div class="m-s">−71% · 32 lanes + int8 + MTP</div>
-            </div>
-            <div class="metric orange">
-              <div class="m-k">Prefill / 1k tokens</div>
-              <div class="m-v">259 → 74 ms</div>
-              <div class="m-s">−72% · RAM copy + verbatim cache</div>
-            </div>
-            <div class="metric violet">
-              <div class="m-k">Overhead / 1k tokens</div>
-              <div class="m-v">255 → 61 ms</div>
-              <div class="m-s">−76% · SHA-256 off loop + 34/32</div>
-            </div>
-          </div>
-
-          <div class="chart-card">
-            <div class="chart-head">
-              <div class="seg-toggle" id="timeModeToggle">
-                <button type="button" class="seg-btn active" data-view="stacked">All Buckets (Stacked)</button>
-                <button type="button" class="seg-btn" data-view="decode">Decode Waterfall</button>
-                <button type="button" class="seg-btn" data-view="prefill">Prefill Waterfall</button>
-                <button type="button" class="seg-btn" data-view="overhead">Overhead Waterfall</button>
-              </div>
-              <div class="chart-legend" id="timeLegend">
-                <span><i style="background:var(--c-decode)"></i>Decode</span>
-                <span><i style="background:var(--c-new)"></i>New turn</span>
-                <span><i style="background:var(--c-reread)"></i>Re-read</span>
-                <span><i style="background:var(--c-perread)"></i>Per-read + stalls</span>
-                <span><i style="background:var(--c-yellow)"></i>Idle lanes</span>
-              </div>
-            </div>
-            <div class="svg-wrap" id="chartTime"></div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ============================================================ -->
-    <!-- SLIDE 10 · KERNEL OPTIMIZATION: COMPOUND INTEREST LEDGER     -->
-    <!-- ============================================================ -->
-    <section class="slide" data-section="Act III · Kernel Optimization" data-title="Kernel Optimization: Compound Interest" data-time="12:15 – 13:30"
-      data-notes="This slide is about compound interest. No single kernel trick gave us 3.6× on SGLang (or 7.3× over vLLM). Instead, we systematically stacked dozens of small, measured improvements — 69 shipped out of 191 tested — across decode kernels, routing, attention, MTP speculative decoding, prefill, and scheduler overhead. Look down the right column of both tables: −7% here, −10% there, +5% from batch-aware routing, +13% from game-tuned drafters, −90% draft sampling, −76% vision encoder, −96% moving SHA-256 hashing off the scheduler loop (4.2% of the entire run!). Individually, most look modest — compounded together across 1,000 tokens, they cut total wall-clock from 1,653 ms down to 465 ms (−72%) and lifted whole-run speed from 605 to 2,150 tok/s.">
+    <section class="slide" data-section="Act III · Kernel Optimization" data-title="Kernel Optimization: Compound Interest" data-time="11:00 – 12:15"
+      data-notes="This slide is about compound interest. No single kernel trick gave us 9.0× over our first notebook (or 3.6× over SGLang). Instead, we systematically stacked dozens of small, measured improvements — 69 shipped out of 191 tested — across decode kernels, routing, attention, MTP speculative decoding, prefill, and scheduler overhead. Look down the right column of both tables: −7% here, −10% there, +5% from batch-aware routing, +13% from game-tuned drafters, −90% draft sampling, −76% vision encoder, −96% moving SHA-256 hashing off the scheduler loop (4.2% of the entire run!). Individually, most look modest — compounded together, they lifted whole-run speed from 240 → 2,150 tok/s.">
       <div class="slide-inner">
         <div class="slide-head" style="margin-bottom: clamp(8px, 1.2vh, 14px);">
           <div class="kicker"><span class="dot"></span>Act III · Kernel Optimization</div>
-          <h2 class="slide-title">Kernel optimization: how dozens of small wins compound to 3.6×</h2>
+          <h2 class="slide-title">Kernel optimization: how dozens of small wins compound to 9.0×</h2>
           <p class="slide-sub">Every shipped kernel &amp; serving speedup (69 shipped of 191 tested). Small local gains compound multiplicatively across a 9-hour run.</p>
         </div>
 
@@ -675,10 +622,10 @@
 
           <div class="compound-bar">
             <div style="font-size:12.5px; line-height:1.38; color:var(--ink);">
-              <strong>Compound interest in action:</strong> Stacking dozens of 4%–25% wins cut wall-clock per 1k tokens from <code>1,653 → 465 ms</code> (<strong>−72%</strong>) on the exact same GPU.
+              <strong>Compound interest in action:</strong> Stacking dozens of 4%–25% wins lifted whole-run speed from <code>240 → 2,150 tok/s</code> (<strong>9.0×</strong>) on the exact same GPU.
             </div>
-            <div class="cb-stat"><span>vs. SGLang Base</span><b>3.6× (2,150/s)</b></div>
-            <div class="cb-stat"><span>vs. vLLM Base</span><b>7.3× (296→2,150)</b></div>
+            <div class="cb-stat"><span>vs. First Notebook</span><b>9.0× (240→2,150)</b></div>
+            <div class="cb-stat"><span>vs. SGLang Base</span><b>3.6× (605→2,150)</b></div>
             <div class="cb-stat"><span>Final Step / Lanes</span><b>35.1 ms · 32g</b></div>
           </div>
         </div>
@@ -686,17 +633,17 @@
     </section>
 
     <!-- ============================================================ -->
-    <!-- SLIDE 11 · FULL SOLUTION ARCHITECTURE (ALL 105 INNOVATIONS)  -->
+    <!-- SLIDE 10 · FULL SOLUTION ARCHITECTURE (ALL 105 + SIDEBAR)    -->
     <!-- ============================================================ -->
-    <section class="slide" data-section="Full Solution · Overview" data-title="Full Solution Architecture: All 105 Innovations &amp; Gains" data-time="13:00 – 14:15"
-      data-notes="Here is our COMPLETE 56.02 system architecture — inspired by Yi-Chia Chen & Simon Frieder's 'No Silver Bullets' diagrams — showing ALL 105 named innovations (80 shipped + 25 tested & rejected) across Harness (A), Compression & VRAM (B), Custom SGLang Kernels (C1–C4), and our Quality/Eval/RL Rejection Gate (D). Every single chip is interactive: hover your mouse over ANY chip to inspect its exact percentage gain, before→after measurement, and precision tag (green dot = exact, blue = lossy, gold = harness, coral = rejected). Use the filter pills to spotlight just Exact lossless wins, Lossy speedups, Harness features, or the 25 Rejected experiments.">
+    <section class="slide" data-section="Full Solution · Overview" data-title="Full Solution Architecture: All 105 Innovations &amp; Gains" data-time="12:15 – 13:30"
+      data-notes="Here is our COMPLETE 56.02 system architecture — inspired by Yi-Chia Chen & Simon Frieder's 'No Silver Bullets' diagrams — showing ALL 105 named innovations (80 shipped + 25 tested & rejected) across Harness (A), Compression & VRAM (B), Custom SGLang Kernels (C1–C4), and our Quality/Eval/RL Rejection Gate (D). Hover ANY chip to inspect its exact percentage gain and details live in the stable right sidebar; CLICK any chip to pin it in the sidebar while you talk through it!">
       <div class="slide-inner">
         <div class="slide-head" style="margin-bottom: clamp(5px, 0.8vh, 8px);">
           <div style="display:flex; align-items:flex-end; justify-content:space-between; gap:12px; flex-wrap:wrap;">
             <div>
               <div class="kicker"><span class="dot"></span>Full Solution · Complete Architecture Map</div>
               <h2 class="slide-title" style="margin-bottom:2px;">Every innovation in the 56.02 stack — all 105 mapped &amp; measured</h2>
-              <p class="slide-sub">Hover any chip (or click to pin) to inspect its exact % gain and mechanism. Dots: <b style="color:#166534;">● exact</b> · <b style="color:#1d4ed8;">● lossy</b> · <b style="color:#8a6b1e;">● harness</b> · <b style="color:#b43b15;">● rejected</b>.</p>
+              <p class="slide-sub">Hover any chip to preview in the right sidebar · <strong>Click to pin</strong> while presenting. Dots: <b style="color:#166534;">● exact</b> · <b style="color:#1d4ed8;">● lossy</b> · <b style="color:#8a6b1e;">● harness</b> · <b style="color:#b43b15;">● rejected</b>.</p>
             </div>
             <div class="seg-toggle" id="archFilter" style="margin-bottom:2px;">
               <button type="button" class="seg-btn active" data-arch-filter="all">All (105)</button>
@@ -709,17 +656,81 @@
           </div>
         </div>
 
-        <div class="slide-body" style="gap: 6px;">
-          <div class="arch-card" style="padding: 6px 8px 4px;">
-            <div class="svg-wrap" id="chartFullSolution"></div>
+        <div class="slide-body">
+          <div class="arch-layout">
+            <div class="arch-card" style="padding: 6px 8px;">
+              <div class="svg-wrap" id="chartFullSolution"></div>
+            </div>
+
+            <aside class="arch-sidebar" id="archInspector" aria-live="polite">
+              <div class="as-top">
+                <span class="ai-badge" id="aiBadge">ALL 105</span>
+                <span class="as-pin-state" id="asPinState">Hover to inspect</span>
+                <button type="button" class="as-unpin-btn" id="asUnpinBtn" style="display:none;">Unpin ✕</button>
+              </div>
+              <h3 class="as-title" id="aiTitle">Hover any chip to inspect its measured gain</h3>
+              <div class="as-gain-box">
+                <div class="as-gain-k">Measured Impact</div>
+                <div class="as-gain-v" id="aiGain">9.0× vs 240/s · 3.6× SGLang</div>
+              </div>
+              <div class="as-section-k">Mechanism &amp; Reading</div>
+              <p class="as-desc" id="aiDesc">80 shipped innovations + 25 tested &amp; rejected across Harness, 95 GiB VRAM, Dense/MoE/Attn/MTP/Prefill kernels, and RL — compounding into our 56.02 Public LB run.</p>
+              <div class="as-meta-row">
+                <span class="as-tag-k">Classification</span>
+                <span class="ai-tag" id="aiTag">191 speed ideas tested</span>
+              </div>
+              <div class="as-footer">
+                <div><strong>Click any chip</strong> to pin it here while presenting.</div>
+                <div>Click again or empty canvas to unpin.</div>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <!-- SLIDE 11 · ACT III: THROUGHPUT COMPOUNDING OVER TIME (TPS)   -->
+    <!-- ============================================================ -->
+    <section class="slide" data-section="Act III · Throughput Over Time" data-title="Throughput Compounding Over Time: 240 → 2,150 tok/s" data-time="13:30 – 14:30"
+      data-notes="Now put every one of those improvements in chronological order on one single chart: X-axis is each wave of k-optimizations landed across September and October; Y-axis is whole-run throughput in tokens per second (TPS) on the exact same RTX PRO 6000. We started on 21 Sep at just 240 tok/s on our first Qwen3.8-Flash-Next notebook. Switching to vLLM tuning hit 296, Daniel's SGLang + MTP notebook doubled us to 605, khost44 + tuned drafter reached 648, int8 dense + khc + kshm + off-loop SHA jumped to 992, cutting 1/3 experts + NVFP4 KV + 32 lanes skyrocketed to 1,674, fixing the single blank-line verbatim cache bug pushed to 1,807, prefill/MoE/attn kernels hit 1,873, Mamba-180 + 140k + kpinbranch reached 1,934, and our 56.02 Gold stack (kvd + 4-step MTP + kdext + 34/32) reached 2,150 tok/s — 9.0× our first notebook! (And after 56.02 we even hit 2,441 tok/s, 10.2×, though quality regressions kept it unshipped.)">
+      <div class="slide-inner">
+        <div class="slide-head">
+          <div class="kicker blue"><span class="dot"></span>Act III · Compounding Throughput Over Time</div>
+          <h2 class="slide-title">How every optimization compounded throughput: 240 → 2,150 tok/s (9.0×)</h2>
+          <p class="slide-sub">Chronological whole-run tokens/sec (TPS) on the same 1× RTX PRO 6000 as each wave of <code>k</code>-optimizations landed.</p>
+        </div>
+
+        <div class="slide-body">
+          <div class="metric-row">
+            <div class="metric orange">
+              <div class="m-k">21 Sep · First Flash-Next</div>
+              <div class="m-v">240 tok/s</div>
+              <div class="m-s">1.0× baseline · 4,167 ms / 1k tok</div>
+            </div>
+            <div class="metric green">
+              <div class="m-k">23 Oct · 56.02 Gold Stack</div>
+              <div class="m-v">2,150 tok/s</div>
+              <div class="m-s">9.0× vs Day 1 · 3.6× vs SGLang · 32g</div>
+            </div>
+            <div class="metric">
+              <div class="m-k">1 Nov · Post-56.02 (Unshipped)</div>
+              <div class="m-v">2,441 tok/s</div>
+              <div class="m-s">10.2× speed — scored lower (quality)</div>
+            </div>
           </div>
 
-          <div class="arch-inspector" id="archInspector" aria-live="polite">
-            <span class="ai-badge" id="aiBadge">ALL 105</span>
-            <span class="ai-title" id="aiTitle">Hover any of the 105 chips above to inspect its exact % gain</span>
-            <span class="ai-gain" id="aiGain">9.0× vs 240/s · 3.6× SGLang</span>
-            <span class="ai-desc" id="aiDesc">80 shipped innovations + 25 tested &amp; rejected across Harness, VRAM, Dense/MoE/Attn/MTP/Prefill kernels, and RL — 56.02 Public LB</span>
-            <span class="ai-tag" id="aiTag">191 speed ideas tested</span>
+          <div class="chart-card" style="flex: 1 1 auto;">
+            <div class="chart-head">
+              <span class="chart-title">Whole-Run Throughput (TPS) Across Chronological Optimization Waves</span>
+              <div class="chart-legend">
+                <span><i style="background:#eb6834"></i>First baseline</span>
+                <span><i style="background:#2a78d6"></i>Shipped climb</span>
+                <span><i style="background:#2b8a3e"></i>56.02 Gold (2,150/s)</span>
+                <span><i style="background:#9ca3af"></i>Unshipped (2,441/s)</span>
+              </div>
+            </div>
+            <div class="svg-wrap" id="chartTime"></div>
           </div>
         </div>
       </div>

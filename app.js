@@ -1471,133 +1471,214 @@ json.dumps({
   }
 
   /* ------------------------------------------------------------------------
-     Slide 10: Wall-Clock Breakdown + Stage Waterfalls
+     Slide 11: Chronological Throughput Compounding Over Time (TPS)
+     X-axis = chronological k-improvements, Y-axis = whole-run TPS
      ------------------------------------------------------------------------ */
-  function renderTimeChart(mode = "stacked") {
+  function renderTimeChart() {
     const wrap = document.getElementById("chartTime");
-    const legend = document.getElementById("timeLegend");
     if (!wrap) return;
     wrap.innerHTML = "";
 
-    if (mode === "stacked") {
-      legend.style.visibility = "visible";
-      const W = 1120, H = 326;
-      const padL = 232, padR = 172, padT = 12, padB = 26;
-      const rowH = (H - padT - padB) / DATA.TIME.length;
-      const maxMs = 4300;
-      const wOf = (ms) => (ms / maxMs) * (W - padL - padR);
-      const colors = { decode: "#2a78d6", fresh: "#eb6834", reread: "#1baf7a", perread: "#6250d6", idle: "#eda100" };
-      const keys = ["decode", "fresh", "reread", "perread", "idle"];
-      const labels = { decode: "Decode", fresh: "New turn", reread: "Re-read", perread: "Per-read + stalls", idle: "Idle lanes" };
+    const waves = [
+      {
+        d: "21 Sep", k1: "First Flash-Next", k2: "vLLM baseline",
+        tok: 240, lanes: 7, kind: "base",
+        detail: "First Qwen3.8-Flash-Next notebook on 1× RTX PRO 6000 (4,167 ms / 1k tok · 1.0×)"
+      },
+      {
+        d: "22 Sep", k1: "vLLM tuned", k2: "7 lanes",
+        tok: 296, lanes: 7, kind: "ship",
+        detail: "Tuned vLLM baseline, no drafting (3,378 ms / 1k tok · 1.2×)"
+      },
+      {
+        d: "1 Oct", k1: "SGLang + MTP", k2: "10g · 2.69/p",
+        tok: 605, lanes: 10, kind: "ship",
+        detail: "Daniel Franzen's SGLang + MTP notebook (1,653 ms / 1k tok · 2.5×)"
+      },
+      {
+        d: "3 Oct", k1: "khost44", k2: "+ tuned draft",
+        tok: 648, lanes: 10, kind: "ship",
+        detail: "24 GB Host-RAM KV copy (khost44) + ARC-3 drafter 2.89 tok/p (2.7×)"
+      },
+      {
+        d: "6 Oct", k1: "kw8 · khc · kshm", k2: "+ off-loop SHA",
+        tok: 992, lanes: 12, kind: "ship",
+        detail: "8-bit dense weights (kw8), fused HC glue (khc/kglue), kshm (−96%), SHA-256 off loop (−96%), 12g (4.1×)"
+      },
+      {
+        d: "10 Oct", k1: "cut 341 · NVFP4", k2: "kroute · kw8a8",
+        tok: 1674, lanes: 32, kind: "ship",
+        detail: "1/3 experts cut (512→341), NVFP4 KV, 32 lanes, kw8a8, kroute (−69%), kbafuse, kidx, kpf44 (7.0×)"
+      },
+      {
+        d: "10 Oct", k1: "verbatim \\n\\n", k2: "cache reuse 100%",
+        tok: 1807, lanes: 32, kind: "ship",
+        detail: "One-character blank-line bug fix (token 271 vs 198): answer reuse 38% → 95–100%, +8.0% tok/s (7.5×)"
+      },
+      {
+        d: "11 Oct", k1: "kqsapf · kpgraph", k2: "kmoebm16 · fa4",
+        tok: 1873, lanes: 32, kind: "ship",
+        detail: "Long-prompt tiles (kqsapf), zero-copy QKV (kqkvz), prefill graphs (kpgraph), kmoebm16, kconv, fa4, lost-history fix (7.8×)"
+      },
+      {
+        d: "18 Oct", k1: "M180 · 140k", k2: "kpinbranch · kdupe",
+        tok: 1934, lanes: 32, kind: "ship",
+        detail: "180 Mamba slots, 140k window, kpinbranch (+20.9% on side calls), kdupe, khfree, kpleconv OOM fix (8.1×)"
+      },
+      {
+        d: "23 Oct", k1: "kvd · 4-step · kdext", k2: "3-exp · 34/32 ★",
+        tok: 2150, lanes: 32, kind: "star",
+        detail: "56.02 Gold Stack: per-game verify depth (kvd), 4 draft steps (3.25 tok/p), kdext, kdsamp, klmh4, 3-exp route, 34/32 overlap (9.0×!)"
+      },
+      {
+        d: "1 Nov", k1: "splice · vocab", k2: "(not shipped)",
+        tok: 2441, lanes: 32, kind: "ghost",
+        detail: "Post-56.02 stack hit 2,441 tok/s (10.2×) but scored lower on Kaggle due to token quality drift"
+      }
+    ];
 
-      const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "xMidYMin meet" });
-      [0, 1000, 2000, 3000, 4000].forEach((t) => {
-        const x = padL + wOf(t);
-        svg.appendChild(svgEl("line", { x1: x, y1: padT, x2: x, y2: H - padB, stroke: "#e5e8e2", "stroke-dasharray": t ? "3 3" : "none" }));
-        svg.appendChild(svgEl("text", { x, y: H - 6, "text-anchor": "middle", fill: "#767e86", "font-family": "JetBrains Mono, monospace", "font-size": 11 }, `${t.toLocaleString()} ms`));
-      });
-
-      DATA.TIME.forEach((r, i) => {
-        const y = padT + i * rowH;
-        const bh = Math.min(24, rowH - 9);
-        const by = y + (rowH - bh) / 2;
-        const g = svgEl("g");
-        if (r.star) g.appendChild(svgEl("rect", { x: 4, y: y + 1, width: W - 8, height: rowH - 2, rx: 5, fill: "#eaf5ec" }));
-        if (r.unbucketed) g.appendChild(svgEl("rect", { x: 4, y: y + 1, width: W - 8, height: rowH - 2, rx: 5, fill: "#fdf3ee" }));
-
-        g.appendChild(svgEl("text", {
-          x: padL - 12, y: by + bh / 2 + 4, "text-anchor": "end",
-          fill: r.star ? "#1f6b30" : r.unbucketed ? "#b8461a" : r.ghost ? "#767e86" : "#14171a",
-          "font-family": "Inter, sans-serif", "font-size": 12.2, "font-weight": (r.star || r.unbucketed) ? 700 : 500
-        }, `${r.d} · ${r.n}`));
-
-        let curX = padL, total = 0;
-        if (r.unbucketed) {
-          total = r.totalMs;
-          const segW = wOf(total);
-          const rect = svgEl("rect", {
-            x: curX, y: by, width: segW, height: bh, rx: 3,
-            fill: "#d67a52", stroke: "#b8461a", "stroke-width": 1, "stroke-dasharray": "4 2.5"
-          });
-          bindTip(rect, `<b>${r.d} · ${r.n}</b><br>Initial unoptimized Qwen3.8-Flash-Next baseline: <b>${r.tok} tok/s</b><br>Total wall-clock: <b>${total.toLocaleString()} ms / 1k tok</b> (9.0× slower than 56.02)<span class="tt-sub">Pre-SGLang baseline — unbucketed total wall-clock</span>`);
-          g.appendChild(rect);
-          g.appendChild(svgEl("text", {
-            x: curX + segW / 2, y: by + bh / 2 + 3.5, "text-anchor": "middle",
-            fill: "#ffffff", "font-family": "JetBrains Mono, monospace", "font-size": 10.2, "font-weight": 700
-          }, "First Qwen3.8-Flash-Next baseline · 9.0× slower than final"));
-          curX += segW;
-        } else {
-          keys.forEach((k) => {
-            const v = r.p[k];
-            total += v;
-            const segW = wOf(v);
-            const rect = svgEl("rect", { x: curX, y: by, width: Math.max(1, segW - 1), height: bh, rx: 2, fill: colors[k], opacity: r.ghost ? 0.55 : 1 });
-            bindTip(rect, `<b>${r.d} · ${r.n}</b><br>${labels[k]}: <b>${v.toFixed(1)} ms / 1k tok</b><br>Total: <b>${Math.round(total).toLocaleString()} ms</b> (${r.tok.toLocaleString()} tok/s · ${r.lanes}g · ${r.acc} tok/pass)`);
-            g.appendChild(rect);
-            curX += segW;
-          });
-        }
-
-        g.appendChild(svgEl("text", {
-          x: curX + 8, y: by + bh / 2 + 4,
-          fill: r.star ? "#1f6b30" : r.unbucketed ? "#b8461a" : "#14171a",
-          "font-family": "JetBrains Mono, monospace", "font-size": 11.3, "font-weight": 700
-        }, `${Math.round(total).toLocaleString()} ms · ${r.tok.toLocaleString()} tok/s${r.star ? " ★" : ""}`));
-        svg.appendChild(g);
-      });
-      wrap.appendChild(svg);
-      return;
-    }
-
-    legend.style.visibility = "hidden";
-    const wf = DATA.WF[mode];
-    const W = 1120, H = 310;
-    const padL = 62, padR = 24, padT = 34, padB = 56;
+    const W = 1140, H = 350;
+    const padL = 68, padR = 30, padT = 36, padB = 76;
     const plotW = W - padL - padR, plotH = H - padT - padB;
-    const yOf = (v) => padT + plotH - (v / wf.max) * plotH;
+    const maxY = 2650;
+    const stepX = plotW / waves.length;
+    const xOf = (i) => padL + i * stepX + stepX / 2;
+    const yOf = (v) => padT + plotH - (v / maxY) * plotH;
 
     const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "xMidYMin meet" });
-    svg.appendChild(svgEl("text", { x: padL, y: 18, fill: "#14171a", "font-family": "Inter, sans-serif", "font-size": 13.5, "font-weight": 700 }, wf.label));
 
-    const ticks = mode === "decode" ? [0, 300, 600, 900, 1200] : [0, 70, 140, 210, 280];
-    ticks.forEach((t) => {
+    // Subtle gradient under shipped compounding curve
+    const defs = svgEl("defs");
+    const grad = svgEl("linearGradient", { id: "tpsAreaGrad", x1: "0", y1: "0", x2: "0", y2: "1" });
+    grad.appendChild(svgEl("stop", { offset: "0%", "stop-color": "#2a78d6", "stop-opacity": "0.18" }));
+    grad.appendChild(svgEl("stop", { offset: "100%", "stop-color": "#2a78d6", "stop-opacity": "0.01" }));
+    defs.appendChild(grad);
+    svg.appendChild(defs);
+
+    // Horizontal Y-axis gridlines (TPS)
+    [0, 500, 1000, 1500, 2000, 2500].forEach((t) => {
       const y = yOf(t);
-      svg.appendChild(svgEl("line", { x1: padL, y1: y, x2: W - padR, y2: y, stroke: "#e5e8e2", "stroke-dasharray": t ? "3 3" : "none" }));
-      svg.appendChild(svgEl("text", { x: padL - 8, y: y + 4, "text-anchor": "end", fill: "#767e86", "font-family": "JetBrains Mono, monospace", "font-size": 10.5 }, String(t)));
+      svg.appendChild(svgEl("line", {
+        x1: padL, y1: y, x2: W - padR, y2: y,
+        stroke: t === 0 ? "#c8cec5" : "#e6e9e3",
+        "stroke-dasharray": t ? "3 3" : "none"
+      }));
+      svg.appendChild(svgEl("text", {
+        x: padL - 10, y: y + 4, "text-anchor": "end", fill: "#697179",
+        "font-family": "JetBrains Mono, monospace", "font-size": 10.8, "font-weight": 500
+      }, t === 0 ? "0" : t.toLocaleString()));
     });
 
-    const cols = [];
-    cols.push({ d: wf.steps[0][0], label: wf.steps[0][1], y0: 0, y1: wf.steps[0][2], val: wf.steps[0][2], type: "total" });
-    for (let i = 1; i < wf.steps.length; i++) {
-      const prev = wf.steps[i - 1][2], curr = wf.steps[i][2], delta = curr - prev;
-      cols.push({ d: wf.steps[i][0], label: wf.steps[i][1], y0: Math.min(prev, curr), y1: Math.max(prev, curr), val: delta, curr, type: delta <= 0 ? "drop" : "rise" });
-    }
-    const last = wf.steps[wf.steps.length - 1];
-    cols.push({ d: "23 Oct", label: "56.02 final", y0: 0, y1: last[2], val: last[2], type: "final" });
+    svg.appendChild(svgEl("text", {
+      x: 16, y: padT + plotH / 2,
+      transform: `rotate(-90 16 ${padT + plotH / 2})`,
+      "text-anchor": "middle", fill: "#5c646c",
+      "font-family": "JetBrains Mono, monospace", "font-size": 10.5, "font-weight": 700
+    }, "THROUGHPUT (TOKENS / SEC)"));
 
-    const stepW = plotW / cols.length, barW = Math.min(92, stepW * 0.56);
-    cols.forEach((c, i) => {
-      const cx = padL + i * stepW + stepW / 2;
-      const top = yOf(c.y1), bot = yOf(c.y0), bh = Math.max(4, bot - top);
-      const fill = c.type === "total" ? wf.color : c.type === "final" ? "#2b8a3e" : c.type === "drop" ? "#1baf7a" : "#eb6834";
+    // Area polygon under shipped points (indices 0..9)
+    const shippedWaves = waves.slice(0, 10);
+    const areaPts = [
+      `${xOf(0)},${yOf(0)}`,
+      ...shippedWaves.map((w, i) => `${xOf(i)},${yOf(w.tok)}`),
+      `${xOf(shippedWaves.length - 1)},${yOf(0)}`
+    ].join(" ");
+    svg.appendChild(svgEl("polygon", { points: areaPts, fill: "url(#tpsAreaGrad)" }));
+
+    // Subtle vertical bars for each chronological wave
+    const barW = Math.min(46, stepX * 0.48);
+    waves.forEach((w, i) => {
+      const cx = xOf(i);
+      const top = yOf(w.tok);
+      const bh = Math.max(2, yOf(0) - top);
+      const fill = w.kind === "base" ? "#fde4d8" : w.kind === "star" ? "#d6f0dc" : w.kind === "ghost" ? "#eceff2" : "#e3eefc";
+      const stroke = w.kind === "base" ? "#eb6834" : w.kind === "star" ? "#2b8a3e" : w.kind === "ghost" ? "#9ca3af" : "#96bff0";
+      svg.appendChild(svgEl("rect", {
+        x: cx - barW / 2, y: top, width: barW, height: bh, rx: 4,
+        fill, stroke, "stroke-width": w.kind === "star" ? 1.6 : 1,
+        "stroke-dasharray": w.kind === "ghost" ? "4 3" : "none"
+      }));
+    });
+
+    // Main solid compounding curve (indices 0..9)
+    const linePath = shippedWaves.map((w, i) => `${i === 0 ? "M" : "L"} ${xOf(i)} ${yOf(w.tok)}`).join(" ");
+    svg.appendChild(svgEl("path", {
+      d: linePath, fill: "none", stroke: "#2a78d6", "stroke-width": 2.6, "stroke-linejoin": "round", "stroke-linecap": "round"
+    }));
+
+    // Dashed extension to unshipped 2,441 point
+    svg.appendChild(svgEl("line", {
+      x1: xOf(9), y1: yOf(waves[9].tok), x2: xOf(10), y2: yOf(waves[10].tok),
+      stroke: "#8f969e", "stroke-width": 2, "stroke-dasharray": "5 4"
+    }));
+
+    // Callout pill for 9.0× total compounding
+    svg.appendChild(svgEl("rect", {
+      x: padL + 10, y: padT + 4, width: 256, height: 24, rx: 12,
+      fill: "#eaf5ec", stroke: "#8ccfa0", "stroke-width": 1
+    }));
+    svg.appendChild(svgEl("text", {
+      x: padL + 138, y: padT + 20, "text-anchor": "middle", fill: "#165a2b",
+      "font-family": "JetBrains Mono, monospace", "font-size": 10.6, "font-weight": 700
+    }, "240 → 2,150 tok/s · 9.0× compounded"));
+
+    // Interactive points, TPS labels, step +% deltas, and chronological k-labels on X-axis
+    waves.forEach((w, i) => {
+      const cx = xOf(i), cy = yOf(w.tok);
+      const prev = i > 0 ? waves[i - 1].tok : null;
+      const pct = prev ? Math.round(((w.tok - prev) / prev) * 100) : null;
+      const mult = (w.tok / 240).toFixed(1);
+      const msPer1k = Math.round(1000000 / w.tok);
 
       const g = svgEl("g");
-      g.appendChild(svgEl("rect", { x: cx - barW / 2, y: top, width: barW, height: bh, rx: 4, fill }));
+      // Invisible wider hit column for effortless hover
+      g.appendChild(svgEl("rect", {
+        x: cx - stepX / 2, y: padT, width: stepX, height: plotH + padB, fill: "transparent"
+      }));
 
-      if (i > 0) {
-        const prevLevel = i === cols.length - 1 ? last[2] : wf.steps[i - 1][2];
-        const py = yOf(prevLevel);
-        svg.appendChild(svgEl("line", { x1: cx - stepW + barW / 2, y1: py, x2: cx - barW / 2, y2: py, stroke: "#b8beb5", "stroke-dasharray": "3 2", "stroke-width": 1.2 }));
+      const dotFill = w.kind === "base" ? "#eb6834" : w.kind === "star" ? "#2b8a3e" : w.kind === "ghost" ? "#ffffff" : "#2a78d6";
+      const dotStroke = w.kind === "ghost" ? "#767e86" : "#ffffff";
+      g.appendChild(svgEl("circle", {
+        cx, cy, r: w.kind === "star" ? 6.5 : 5,
+        fill: dotFill, stroke: dotStroke, "stroke-width": 2
+      }));
+
+      // TPS value above dot
+      const valColor = w.kind === "base" ? "#b8461a" : w.kind === "star" ? "#166534" : w.kind === "ghost" ? "#6c757d" : "#14171a";
+      g.appendChild(svgEl("text", {
+        x: cx, y: cy - (pct ? 20 : 11), "text-anchor": "middle", fill: valColor,
+        "font-family": "JetBrains Mono, monospace", "font-size": w.kind === "star" ? 12.2 : 11.2, "font-weight": 700
+      }, `${w.tok.toLocaleString()}${w.kind === "star" ? " ★" : ""}`));
+
+      // Step +% delta directly below TPS value
+      if (pct !== null) {
+        g.appendChild(svgEl("text", {
+          x: cx, y: cy - 8, "text-anchor": "middle",
+          fill: w.kind === "ghost" ? "#767e86" : "#16803c",
+          "font-family": "JetBrains Mono, monospace", "font-size": 9.4, "font-weight": 700
+        }, `+${pct}%`));
       }
 
-      const txt = (c.type === "total" || c.type === "final") ? `${Math.round(c.val)} ms` : `${c.val > 0 ? "+" : ""}${c.val.toFixed(1)}`;
-      g.appendChild(svgEl("text", { x: cx, y: top - 7, "text-anchor": "middle", fill: c.type === "rise" ? "#b8461a" : c.type === "final" ? "#1f6b30" : "#14171a", "font-family": "JetBrains Mono, monospace", "font-size": 12, "font-weight": 700 }, txt));
-      g.appendChild(svgEl("text", { x: cx, y: H - 34, "text-anchor": "middle", fill: "#14171a", "font-family": "JetBrains Mono, monospace", "font-size": 11, "font-weight": 700 }, c.d));
-      const short = c.label.length > 22 ? c.label.slice(0, 21) + "…" : c.label;
-      g.appendChild(svgEl("text", { x: cx, y: H - 17, "text-anchor": "middle", fill: "#434a52", "font-family": "Inter, sans-serif", "font-size": 10.5 }, short));
-      bindTip(g, `<b>${c.d} · ${c.label}</b><br>${c.type === "drop" || c.type === "rise" ? `Delta: <b>${c.val > 0 ? "+" : ""}${c.val.toFixed(1)} ms</b> (now ${c.curr.toFixed(1)} ms)` : `Level: <b>${c.val.toFixed(1)} ms / 1k tok</b>`}`);
+      // X-axis labels: Date + 2 concise lines of k-improvements
+      const baseY = H - padB + 15;
+      g.appendChild(svgEl("text", {
+        x: cx, y: baseY, "text-anchor": "middle",
+        fill: w.kind === "star" ? "#166534" : w.kind === "base" ? "#b8461a" : "#14171a",
+        "font-family": "JetBrains Mono, monospace", "font-size": 9.8, "font-weight": 700
+      }, w.d));
+      g.appendChild(svgEl("text", {
+        x: cx, y: baseY + 14, "text-anchor": "middle", fill: "#2e353b",
+        "font-family": "JetBrains Mono, monospace", "font-size": 8.8, "font-weight": 600
+      }, w.k1));
+      g.appendChild(svgEl("text", {
+        x: cx, y: baseY + 26, "text-anchor": "middle", fill: "#697179",
+        "font-family": "Inter, sans-serif", "font-size": 8.8
+      }, w.k2));
+
+      bindTip(g, `<b>${w.d} · ${w.k1} (${w.k2})</b><br>Throughput: <b>${w.tok.toLocaleString()} tok/s</b> (${mult}× Day 1${pct !== null ? ` · +${pct}% step` : ""})<br>Wall-clock: <b>${msPer1k.toLocaleString()} ms / 1k tok</b> · <b>${w.lanes} lanes</b><span class="tt-sub">${w.detail}</span>`);
       svg.appendChild(g);
     });
+
     wrap.appendChild(svg);
   }
 
@@ -1616,24 +1697,28 @@ json.dumps({
     const aiGain = document.getElementById("aiGain");
     const aiDesc = document.getElementById("aiDesc");
     const aiTag = document.getElementById("aiTag");
+    const asPinState = document.getElementById("asPinState");
+    const asUnpinBtn = document.getElementById("asUnpinBtn");
 
     const defaultInspect = {
       theme: "",
       badge: "ALL 105",
-      title: "Hover any of the 105 chips above to inspect its exact % gain",
+      title: "Hover any chip to inspect its measured gain",
       gain: "9.0× vs 240/s · 3.6× SGLang",
-      desc: "80 shipped innovations + 25 tested & rejected across Harness, VRAM, Dense/MoE/Attn/MTP/Prefill kernels, and RL — 56.02 Public LB",
+      desc: "80 shipped innovations + 25 tested & rejected across Harness, 95 GiB VRAM, Dense/MoE/Attn/MTP/Prefill kernels, and RL — compounding into our 56.02 Public LB run.",
       tag: "191 speed ideas tested"
     };
 
-    function setInspector(item) {
+    function setInspector(item, isPinned = false, isHovering = false) {
       if (!inspector) return;
-      inspector.className = "arch-inspector" + (item.theme ? ` theme-${item.theme}` : "");
+      inspector.className = "arch-sidebar" + (item.theme ? ` theme-${item.theme}` : "") + (isPinned ? " is-pinned" : "");
       if (aiBadge) aiBadge.textContent = item.badge;
       if (aiTitle) aiTitle.textContent = item.title;
       if (aiGain) aiGain.textContent = item.gain;
       if (aiDesc) aiDesc.textContent = item.desc;
       if (aiTag) aiTag.textContent = item.tag;
+      if (asPinState) asPinState.textContent = isPinned ? "📌 Pinned" : isHovering ? "Hovering" : "Hover to inspect";
+      if (asUnpinBtn) asUnpinBtn.style.display = isPinned ? "inline-flex" : "none";
     }
 
     const W = 1200, H = 482;
@@ -1749,28 +1834,38 @@ json.dumps({
     let pinnedNode = null;
     const allChipEntries = [];
 
-    function activateNode(g, meta) {
+    function activateNode(g, meta, isPinned = false) {
       allChipEntries.forEach((e) => e.g.classList.remove("is-active"));
       g.classList.add("is-active");
       svg.classList.add("has-hover");
-      setInspector(meta);
+      setInspector(meta, isPinned, !isPinned);
+    }
+
+    function unpinAll() {
+      if (pinnedNode) {
+        pinnedNode.g.classList.remove("is-pinned");
+        pinnedNode = null;
+      }
+      allChipEntries.forEach((e) => e.g.classList.remove("is-active"));
+      svg.classList.remove("has-hover");
+      setInspector(defaultInspect, false, false);
     }
 
     function clearHover() {
       if (pinnedNode) {
-        activateNode(pinnedNode.g, pinnedNode.meta);
+        activateNode(pinnedNode.g, pinnedNode.meta, true);
         return;
       }
       allChipEntries.forEach((e) => e.g.classList.remove("is-active"));
       svg.classList.remove("has-hover");
-      setInspector(defaultInspect);
+      setInspector(defaultInspect, false, false);
     }
+
+    asUnpinBtn?.addEventListener("click", unpinAll);
 
     svg.addEventListener("click", (e) => {
       if (!e.target.closest(".arch-node") && pinnedNode) {
-        pinnedNode.g.classList.remove("is-pinned");
-        pinnedNode = null;
-        clearHover();
+        unpinAll();
       }
     });
 
@@ -1817,25 +1912,20 @@ json.dumps({
         tag: `${tagLabel} · ${item.subtag || badge}`
       };
 
-      const tipColor = item.kind === "rejected" ? "#ff9e7a" : "#7ee7a8";
-      const tipHtml = `<b>${item.full || item.name}</b> · <span style="color:${tipColor}; font-family:JetBrains Mono,monospace;">${item.gain}</span><br>${item.detail}<span class="tt-sub">${badge} · ${tagLabel}</span>`;
-      bindTip(g, tipHtml);
-
-      g.addEventListener("mouseenter", () => activateNode(g, meta));
-      g.addEventListener("focus", () => activateNode(g, meta));
+      // Hover updates the stable right sidebar when nothing is pinned; clicking pins/switches
+      g.addEventListener("mouseenter", () => { if (!pinnedNode) activateNode(g, meta, false); });
+      g.addEventListener("focus", () => { if (!pinnedNode) activateNode(g, meta, false); });
       g.addEventListener("mouseleave", clearHover);
       g.addEventListener("blur", clearHover);
       g.addEventListener("click", (e) => {
         e.stopPropagation();
         if (pinnedNode && pinnedNode.g === g) {
-          g.classList.remove("is-pinned");
-          pinnedNode = null;
-          clearHover();
+          unpinAll();
         } else {
           if (pinnedNode) pinnedNode.g.classList.remove("is-pinned");
           g.classList.add("is-pinned");
           pinnedNode = { g, meta };
-          activateNode(g, meta);
+          activateNode(g, meta, true);
         }
       });
 
@@ -2054,9 +2144,18 @@ json.dumps({
       desc: "46.2 GiB weights (down from 76 GiB), 24.5 GiB NVFP4 KV (3.80M tokens), 10.05 GiB Mamba (180 slots), 6.2 GiB draft, 8.0 GiB buffers.",
       tag: "96 GB RTX PRO 6000"
     };
-    bindTip(vramG, `<b>Final 95 GiB GPU Allocation</b><br>46.2 GiB weights · 24.5 GiB NVFP4 KV (3.80M tok) · 180 Mamba slots.<span class="tt-sub">Unlocked 7 → 32 concurrent games</span>`);
-    vramG.addEventListener("mouseenter", () => activateNode(vramG, vramMeta));
+    vramG.addEventListener("mouseenter", () => { if (!pinnedNode) activateNode(vramG, vramMeta, false); });
     vramG.addEventListener("mouseleave", clearHover);
+    vramG.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (pinnedNode && pinnedNode.g === vramG) unpinAll();
+      else {
+        if (pinnedNode) pinnedNode.g.classList.remove("is-pinned");
+        vramG.classList.add("is-pinned");
+        pinnedNode = { g: vramG, meta: vramMeta };
+        activateNode(vramG, vramMeta, true);
+      }
+    });
     allChipEntries.push({ g: vramG, kind: "exact" });
     svg.appendChild(vramG);
 

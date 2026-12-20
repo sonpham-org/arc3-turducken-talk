@@ -1222,7 +1222,39 @@ code {
   padding: 2px 5px;
   border-radius: 4px;
   display: inline-block;
-  margin-bottom: 2px;
+  margin-bottom: 3px;
+}
+.kv-act-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 3px;
+}
+.kv-act-pill {
+  font: 700 9.2px/1 var(--mono);
+  padding: 2.5px 6px;
+  border-radius: 999px;
+  background: #edf2f7;
+  color: #2b476e;
+  border: 1px solid #cbd7e6;
+  transition: all 100ms ease;
+}
+.kv-act-pill.active {
+  background: #2a78d6;
+  color: #ffffff;
+  border-color: #1b5fb5;
+  transform: scale(1.06);
+}
+.kv-act-pill.hit {
+  background: #e6f5ea;
+  color: #166534;
+  border-color: #8ccfa0;
+}
+.kv-act-pill.wall {
+  background: #fdeae4;
+  color: #b43b15;
+  border-color: #efb8a6;
 }
 .kv-tc-obs {
   font: 500 10px/1.25 var(--mono);

@@ -844,18 +844,34 @@ json.dumps({
         }
       }
     }
+    const ACT_ARROWS = { UP: "↑", DOWN: "↓", LEFT: "←", RIGHT: "→" };
+    function highlightPillStep(turnId, stepIdx) {
+      if (!kvLogFeed) return;
+      kvLogFeed.querySelectorAll(`.kv-act-pill[data-turn="${turnId}"]`).forEach((el) => {
+        el.classList.toggle("active", parseInt(el.dataset.step, 10) === stepIdx);
+      });
+    }
     function playTurnBurst(turnId) {
       if (frameBurstTimer) { clearInterval(frameBurstTimer); frameBurstTimer = null; }
       if (!realFrames.length || !realTurns.length) return;
       const tm = realTurns[(turnId - 1) % realTurns.length];
       let fIdx = tm.start;
+      let stepIdx = 0;
       drawRealFrame(fIdx);
+      highlightPillStep(turnId, stepIdx);
       if (tm.end > tm.start) {
         frameBurstTimer = setInterval(() => {
           fIdx++;
-          if (fIdx > tm.end) { clearInterval(frameBurstTimer); frameBurstTimer = null; return; }
+          stepIdx++;
+          if (fIdx > tm.end) {
+            clearInterval(frameBurstTimer);
+            frameBurstTimer = null;
+            highlightPillStep(turnId, -1);
+            return;
+          }
           drawRealFrame(fIdx);
-        }, 125);
+          highlightPillStep(turnId, stepIdx);
+        }, 145);
       }
     }
     fetch("assets/ls20-demo-frames.json")
@@ -864,7 +880,8 @@ json.dumps({
         if (data && Array.isArray(data.frames) && Array.isArray(data.turns)) {
           realFrames = data.frames;
           realTurns = data.turns;
-          playTurnBurst(Math.max(1, lastAddedId));
+          lastRenderedSig = "";
+          syncRightPanel();
         }
       })
       .catch(() => {});
@@ -1069,8 +1086,7 @@ json.dumps({
       const latestId = latestTurn ? latestTurn.id : 1;
       const latestScript = LS20_SCRIPT[(latestId - 1) % LS20_SCRIPT.length];
 
-      // Animate all 4–5 real LS20 moves executed inside this Python turn!
-      playTurnBurst(latestId);
+      // Live frame burst + pill highlight fires right after log DOM updates below
 
       if (kvNotesLive) kvNotesLive.textContent = latestScript.note;
 
@@ -1148,6 +1164,15 @@ json.dumps({
 
       displayItems.forEach(({ t, cls, badge }) => {
         const s = LS20_SCRIPT[(t.id - 1) % LS20_SCRIPT.length];
+        const tm = realTurns.length ? realTurns[(t.id - 1) % realTurns.length] : null;
+        const pillsHtml = tm
+          ? `<div class="kv-act-pills">${tm.names.map((nm, idx) => {
+              const diff = tm.diffs[idx];
+              const extraCls = diff >= 100 ? " hit" : diff <= 4 ? " wall" : "";
+              const suffix = diff >= 100 ? ` · ⚡${diff}px` : diff <= 4 ? " · wall" : "";
+              return `<span class="kv-act-pill${extraCls}" data-turn="${t.id}" data-step="${idx}">${ACT_ARROWS[nm] || ""} ${nm}${suffix}</span>`;
+            }).join("")}</div>`
+          : "";
         const card = document.createElement("div");
         card.className = `kv-turn-card ${cls}`;
         card.innerHTML = `
@@ -1157,11 +1182,14 @@ json.dumps({
           </div>
           <div class="kv-tc-think">&lt;think&gt; ${s.think}</div>
           <div class="kv-tc-code">${s.code}</div>
+          ${pillsHtml}
           <div class="kv-tc-obs">obs: ${s.obs}</div>
         `;
         kvLogFeed.appendChild(card);
       });
       kvLogFeed.scrollTop = kvLogFeed.scrollHeight;
+      // Start live frame burst + pill highlight after DOM pills are rendered
+      playTurnBurst(latestId);
     }
 
     function render() {

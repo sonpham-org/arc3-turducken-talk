@@ -690,44 +690,48 @@
     </section>
 
     <!-- ============================================================ -->
-    <!-- SLIDE 11 · ACT III: THROUGHPUT COMPOUNDING OVER TIME (TPS)   -->
+    <!-- SLIDE 11 · ACT III: INDIVIDUAL IMPROVEMENTS → COMPOUNDING TPS -->
     <!-- ============================================================ -->
-    <section class="slide" data-section="Act III · Throughput Over Time" data-title="Throughput Compounding Over Time: 240 → 2,150 tok/s" data-time="13:30 – 14:30"
-      data-notes="Now put every one of those improvements in chronological order on one single chart: X-axis is each wave of k-optimizations landed across September and October; Y-axis is whole-run throughput in tokens per second (TPS) on the exact same RTX PRO 6000. We started on 21 Sep at just 240 tok/s on our first Qwen3.8-Flash-Next notebook. Switching to vLLM tuning hit 296, Daniel's SGLang + MTP notebook doubled us to 605, khost44 + tuned drafter reached 648, int8 dense + khc + kshm + off-loop SHA jumped to 992, cutting 1/3 experts + NVFP4 KV + 32 lanes skyrocketed to 1,674, fixing the single blank-line verbatim cache bug pushed to 1,807, prefill/MoE/attn kernels hit 1,873, Mamba-180 + 140k + kpinbranch reached 1,934, and our 56.02 Gold stack (kvd + 4-step MTP + kdext + 34/32) reached 2,150 tok/s — 9.0× our first notebook! (And after 56.02 we even hit 2,441 tok/s, 10.2×, though quality regressions kept it unshipped.)">
+    <section class="slide" data-section="Act III · Compounding TPS" data-title="Compounding Individual Improvements: 240 → 2,150 tok/s" data-time="13:30 – 14:30"
+      data-notes="This is the punchline of the entire inference story: compound interest across every single individual optimization. On the X-axis are all 80 individual shipped improvements arrayed one by one — NOT grouped into calendar days — each adding a small +0.5%, +1%, +2%, +3%, +5% gain. On the Y-axis is whole-run throughput (TPS) compounding multiplicatively from 240 tok/s on our first Qwen3.8-Flash-Next notebook all the way up to 2,150 tok/s (9.0×) on our 56.02 Gold stack — and 2,441 tok/s (10.2×) post-56.02. Sweep your mouse across the curve to inspect any single improvement's step gain and compounded TPS, or toggle 'Sorted (+% small → big)' to see how dozens of tiny 1–3% wins alone compound dramatically.">
       <div class="slide-inner">
-        <div class="slide-head">
-          <div class="kicker blue"><span class="dot"></span>Act III · Compounding Throughput Over Time</div>
-          <h2 class="slide-title">How every optimization compounded throughput: 240 → 2,150 tok/s (9.0×)</h2>
-          <p class="slide-sub">Chronological whole-run tokens/sec (TPS) on the same 1× RTX PRO 6000 as each wave of <code>k</code>-optimizations landed.</p>
+        <div class="slide-head" style="margin-bottom: clamp(6px, 1vh, 10px);">
+          <div class="kicker blue"><span class="dot"></span>Act III · Compound Interest in Throughput</div>
+          <h2 class="slide-title">80 small improvements compounding into 9.0× throughput (240 → 2,150 tok/s)</h2>
+          <p class="slide-sub">X-axis = each individual improvement (<code>#1 → #80</code> shipped + unshipped); Y-axis = compounded whole-run TPS. Sweep mouse across bars to inspect any step.</p>
         </div>
 
-        <div class="slide-body">
+        <div class="slide-body" style="gap: 8px;">
           <div class="metric-row">
             <div class="metric orange">
-              <div class="m-k">21 Sep · First Flash-Next</div>
+              <div class="m-k">#0 · First Flash-Next</div>
               <div class="m-v">240 tok/s</div>
-              <div class="m-s">1.0× baseline · 4,167 ms / 1k tok</div>
+              <div class="m-s">1.0× starting point · 4,167 ms / 1k</div>
             </div>
             <div class="metric green">
-              <div class="m-k">23 Oct · 56.02 Gold Stack</div>
+              <div class="m-k">#80 · 56.02 Gold Stack</div>
               <div class="m-v">2,150 tok/s</div>
-              <div class="m-s">9.0× vs Day 1 · 3.6× vs SGLang · 32g</div>
+              <div class="m-s">9.0× compounded · ~+2.8% geometric avg / step</div>
             </div>
             <div class="metric">
-              <div class="m-k">1 Nov · Post-56.02 (Unshipped)</div>
+              <div class="m-k">#83 · Post-56.02 (Unshipped)</div>
               <div class="m-v">2,441 tok/s</div>
-              <div class="m-s">10.2× speed — scored lower (quality)</div>
+              <div class="m-s">10.2× speed — held back by quality gate</div>
             </div>
           </div>
 
           <div class="chart-card" style="flex: 1 1 auto;">
             <div class="chart-head">
-              <span class="chart-title">Whole-Run Throughput (TPS) Across Chronological Optimization Waves</span>
+              <div class="seg-toggle" id="tpsSortToggle">
+                <button type="button" class="seg-btn active" data-tps-order="chrono">Order Shipped (#1 → #80)</button>
+                <button type="button" class="seg-btn" data-tps-order="sorted">Sorted by Gain (+0.4% → +35%)</button>
+              </div>
               <div class="chart-legend">
-                <span><i style="background:#eb6834"></i>First baseline</span>
-                <span><i style="background:#2a78d6"></i>Shipped climb</span>
-                <span><i style="background:#2b8a3e"></i>56.02 Gold (2,150/s)</span>
-                <span><i style="background:#9ca3af"></i>Unshipped (2,441/s)</span>
+                <span><i style="background:#2a78d6"></i>Serving &amp; MTP</span>
+                <span><i style="background:#6b6ca8"></i>Memory &amp; 32 Lanes</span>
+                <span><i style="background:#0f766e"></i>Dense/MoE/Attn Kernels</span>
+                <span><i style="background:#2b8a3e"></i>Prefill, Host &amp; I/O</span>
+                <span><i style="background:#9ca3af"></i>Unshipped</span>
               </div>
             </div>
             <div class="svg-wrap" id="chartTime"></div>

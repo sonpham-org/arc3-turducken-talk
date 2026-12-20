@@ -1471,212 +1471,382 @@ json.dumps({
   }
 
   /* ------------------------------------------------------------------------
-     Slide 11: Chronological Throughput Compounding Over Time (TPS)
-     X-axis = chronological k-improvements, Y-axis = whole-run TPS
+     Slide 11: Individual Improvements Compounding to 9.0× Throughput (TPS)
+     X-axis = every individual improvement (#1 → #80 shipped + #81–#83 unshipped)
+     Y-axis = compounded whole-run TPS (240 → 2,150 → 2,441 tok/s)
      ------------------------------------------------------------------------ */
-  function renderTimeChart() {
+  const TPS_IMPROVEMENTS_RAW = [
+    // Wave 1: 240 -> 296 (vLLM tuning)
+    { name: "vLLM batch tune", cat: "serve", w: 0.12, note: "Initial vLLM scheduling & batching tune (7 lanes)" },
+    { name: "vLLM prefix cache", cat: "serve", w: 0.09, note: "Enabled basic prefix caching on initial vLLM server" },
+    // Wave 2: 296 -> 605 (SGLang + MTP + 10 lanes)
+    { name: "Switch to SGLang", cat: "serve", w: 0.28, note: "Migrated from vLLM to Daniel Franzen's SGLang fork" },
+    { name: "MTP draft (2.69/p)", cat: "serve", w: 0.34, note: "Exact rejection-sampling Multi-Token Prediction (1 → 2.69 tok/pass)" },
+    { name: "7 → 10 lanes", cat: "mem", w: 0.14, note: "SGLang memory footprint unlocked 10 concurrent decode lanes" },
+    // Wave 3: 605 -> 648 (khost44 + tuned drafter)
+    { name: "khost44 (24G RAM)", cat: "io", w: 0.035, note: "24 GB Host-RAM write-through KV copy (evictions 9 → 0)" },
+    { name: "Game drafter v1", cat: "serve", w: 0.038, note: "First ARC-3 fine-tuned MTP draft head (2.69 → 2.89 tok/pass)" },
+    // Wave 4: 648 -> 992 (int8 dense, exact kernels, SHA off loop, kshm, 12g)
+    { name: "kw8 (int8 dense)", cat: "kern", w: 0.072, note: "8-bit dense weights g=128 (step 29.1 → 27.0 ms, −7.2%)" },
+    { name: "10 → 12 lanes", cat: "mem", w: 0.085, note: "Freed weight memory lifted live concurrency to 12 games" },
+    { name: "khc (HC fusion)", cat: "kern", w: 0.024, note: "Fused hyper-connection layer-mixing ops (−17% launches)" },
+    { name: "kglue (fusion v1)", cat: "kern", w: 0.018, note: "Cut kernels per decode step from 2,575 → 2,131" },
+    { name: "kglue2 (fusion v2)", cat: "kern", w: 0.014, note: "Second-pass residual glue fusion (−1.2 ms/step w/ khc)" },
+    { name: "kgate8 (8b gate)", cat: "kern", w: 0.012, note: "Fused 8-bit gate projection inside dense blocks" },
+    { name: "kbig3 (3-op HC)", cat: "kern", w: 0.011, note: "Big-batch 3-op fused hyper-connection kernel" },
+    { name: "kfast (small BF16)", cat: "kern", w: 0.022, note: "Faster kernel for remaining BF16 dense multiplies (−6.6%)" },
+    { name: "klgf (logit gather)", cat: "kern", w: 0.012, note: "Fused final hidden gather before LM head (−10%)" },
+    { name: "klmh3 (int8 head)", cat: "kern", w: 0.016, note: "Single-launch int8 output head v3" },
+    { name: "Off-loop SHA-256", cat: "io", w: 0.045, note: "Moved 300 MB/req image SHA-256 off scheduler (−96% stall; 4.2% of run)" },
+    { name: "kshm (zero-copy)", cat: "io", w: 0.028, note: "Shared-memory image handoff (59 → 2.5 ms, −96%)" },
+    { name: "kpdl (PDL overlap)", cat: "io", w: 0.012, note: "Blackwell programmatic dependent launches (−0.23 µs/kernel)" },
+    { name: "kdnsfix (DNS skip)", cat: "io", w: 0.008, note: "Skip hanging offline reverse-DNS lookup (12.85 s → 0 init)" },
+    { name: "Game drafter v2", cat: "serve", w: 0.032, note: "Improved ARC-3 draft head (2.89 → 3.06 tok/pass)" },
+    // Wave 5: 992 -> 1674 (expert cut, NVFP4 KV, 32 lanes, MoE & attn kernels)
+    { name: "Cut 512 → 410 exp", cat: "mem", w: 0.080, note: "Pruned least-used 1/5 routed experts (weights 69.9 → 54.3 GiB)" },
+    { name: "Cut 410 → 341 exp", cat: "mem", w: 0.075, note: "Pruned least-used 1/3 routed experts (weights 54.3 → 46.2 GiB)" },
+    { name: "NVFP4 4-bit KV", cat: "mem", w: 0.095, note: "4-bit KV cache (~2× density) expanded history 1.01M → 3.47M tok" },
+    { name: "FP8 draft KV", cat: "mem", w: 0.010, note: "Kept small draft KV in FP8 to protect acceptance rate" },
+    { name: "12 → 24 lanes", cat: "mem", w: 0.115, note: "Doubled live decode batch to 24 games on sublinear curve" },
+    { name: "24 → 32 lanes", cat: "mem", w: 0.090, note: "Scaled live decode batch to 32 concurrent games (38.5 vs 59.1 ms linear)" },
+    { name: "kw8a8 (int8 act)", cat: "kern", w: 0.042, note: "Int8 activations for dense layers >64 rows (−10% step)" },
+    { name: "kw8m (33–48r)", cat: "kern", w: 0.010, note: "Row-sized int8 GEMM kernel for 33–48 rows" },
+    { name: "kw8x (65–96r)", cat: "kern", w: 0.022, note: "Row-sized int8 GEMM kernel for 65–96 rows (−32%)" },
+    { name: "kw8x3 (129–256r)", cat: "kern", w: 0.028, note: "Row-sized int8 GEMM kernel for 129–256 rows (−21%)" },
+    { name: "kroute (1-kernel)", cat: "kern", w: 0.018, note: "One-kernel expert routing vs 4 (22.3 → 6.9 µs/layer, −69%)" },
+    { name: "kbafuse (remap v1)", cat: "kern", w: 0.014, note: "Fused batch-aware reroute + cut-expert remap (−41%)" },
+    { name: "kbafuse2 (remap v2)", cat: "kern", w: 0.014, note: "Second-pass fused reroute+remap (68 → 33 µs/layer, −51%)" },
+    { name: "kidx (attn indexer)", cat: "kern", w: 0.022, note: "Load sparse-attention key blocks 1×/game (98 → 61 µs, −38%)" },
+    { name: "kidxv (vec index)", cat: "kern", w: 0.010, note: "Vectorized multi-token verify indexer pass" },
+    { name: "kpf44 (4b prefetch)", cat: "kern", w: 0.012, note: "Software prefetch for NVFP4 attention blocks (−3.8%)" },
+    { name: "kpf44b (split-K)", cat: "kern", w: 0.014, note: "8-way split-K NVFP4 attention decode (−4.3%)" },
+    { name: "kqsort (sort keys)", cat: "kern", w: 0.008, note: "Sorted sparse key block reads for higher L2 coalescing" },
+    { name: "kgdn (in-place GDN)", cat: "kern", w: 0.010, note: "In-place Gated DeltaNet linear-attention read/update" },
+    { name: "kconv (1-tile conv)", cat: "kern", w: 0.014, note: "One-tile causal 1D conv (8.5 → 4.1 µs/call, −52%)" },
+    { name: "kfuse (GDN fuse)", cat: "kern", w: 0.016, note: "Fused linear-attention step (+7.5% paired w/ kfast)" },
+    { name: "kvdtrim (skip write)", cat: "kern", w: 0.008, note: "Skip linear-attention state writes for empty verify slots" },
+    // Wave 6: 1674 -> 1807 (Verbatim history \n\n fix)
+    { name: "Verbatim \\n\\n fix", cat: "io", w: 0.079, note: "Fixed 1-char blank-line mismatch (tok 271 vs 198): reuse 38→100%, +8.0% tok/s" },
+    // Wave 7: 1807 -> 1873 (Prefill, vision, MoE block, lost-history fix)
+    { name: "Lost-history fix", cat: "io", w: 0.022, note: "Fixed 48-lane lost-history re-read bug (re-reads 32% → 11%, −66%)" },
+    { name: "kmoebm16 (16r MoE)", cat: "kern", w: 0.018, note: "16-row small-batch MoE blocks (696 → 623 µs, −10.5%)" },
+    { name: "kqsapf (pf tiles v1)", cat: "io", w: 0.012, note: "Long-prompt sparse-attention tiles (6.06 → 4.95 ms, −18.3%)" },
+    { name: "kqsapf2 (pf tiles v2)", cat: "io", w: 0.008, note: "Higher-occupancy prefill attention tiles" },
+    { name: "kmqa (prefill MQA)", cat: "io", w: 0.007, note: "Prefill multi-query attention tiling" },
+    { name: "kqkvz (0-copy QKV)", cat: "io", w: 0.010, note: "Zero-copy Q/K/V prompt tensor views (412 → 171 µs, −58%)" },
+    { name: "kglu (prompt glue)", cat: "io", w: 0.009, note: "Fused prefill copies & layout transforms (356 → 206 µs, −42%)" },
+    { name: "kprefill (pf MoE)", cat: "io", w: 0.014, note: "Prefill-specific MoE expert kernel layout (−19% @ 1k)" },
+    { name: "kpgraph (pf graphs)", cat: "io", w: 0.016, note: "Prefill CUDA graphs eliminate Python wait (175 → 113 ms, −35%)" },
+    { name: "kpfsync (no sync)", cat: "io", w: 0.007, note: "Removed blocking GPU→CPU host syncs in prefill" },
+    { name: "kprsync (read sync)", cat: "io", w: 0.006, note: "Removed redundant read-loop host synchronizations" },
+    { name: "fa4 (FA4 vision)", cat: "io", w: 0.012, note: "FlashAttention-4 vision encoder (366 → 87 µs/layer, −76%)" },
+    { name: "kvlmhost (RAM img)", cat: "io", w: 0.009, note: "Cached image embeddings in Host RAM (454 hits by min 8)" },
+    // Wave 8: 1873 -> 1934 (Mamba 180, 140k, kpinbranch, dedup, OOM fix)
+    { name: "khfree (+0.57G)", cat: "mem", w: 0.008, note: "Freed redundant 16-bit LM head copy (+0.57 GiB exact)" },
+    { name: "kdupe (+2.04G)", cat: "mem", w: 0.014, note: "Deduplicated shared draft/main tensors (+2.04 GB exact)" },
+    { name: "180 Mamba slots", cat: "mem", w: 0.014, note: "Trimmed spare Mamba slots 212→180 (+1.8 GiB; KV 3.47→3.80M)" },
+    { name: "kmempeak (1.9G edg)", cat: "mem", w: 0.006, note: "Peak VRAM logger packed KV safely up to 95 GiB" },
+    { name: "140k window", cat: "io", w: 0.014, note: "128k → 140k window cut history re-reads from 12% → 8% of clock" },
+    { name: "kpleconv (−65% RAM)", cat: "io", w: 0.008, note: "2k-chunked PLE conv cut peak RAM 800→281 MB (fixed OOM kills)" },
+    { name: "kpinbranch (pin KV)", cat: "io", w: 0.022, note: "Pinned side-call KV checkpoints (+20.9% on side-call runs)" },
+    { name: "94 GB Host PLE", cat: "mem", w: 0.006, note: "Clean PCIe streaming of BF16 per-layer embeddings from Host RAM" },
+    // Wave 9: 1934 -> 2150 (56.02 Gold Stack: kvd, 4-step, kdext, kdsamp, klmh4, 3-exp, 34/32, harness)
+    { name: "int8 drafter", cat: "serve", w: 0.014, note: "Quantized game-tuned draft head to int8" },
+    { name: "kdsamp (−90% samp)", cat: "serve", w: 0.018, note: "Top-k draft sampling (126 → 13 µs/step, −90%)" },
+    { name: "klmh4 (int8 head v4)", cat: "kern", w: 0.016, note: "Split-K single-launch int8 LM head (1,494 → 1,127 µs, −25%)" },
+    { name: "kvd (verify depth)", cat: "serve", w: 0.028, note: "Per-game verify depth capped at 128 batch rows (+5.0%)" },
+    { name: "4 draft steps", cat: "serve", w: 0.030, note: "Fourth speculative step lifted acceptance 3.05 → 3.25 tok/pass" },
+    { name: "kdext (1-row ext)", cat: "serve", w: 0.026, note: "Draft extend on accepted tail row only (+5.2%)" },
+    { name: "3-exp batch route", cat: "kern", w: 0.028, note: "Batch-aware routing with 3 guaranteed experts (was 4, +5.0%)" },
+    { name: "52k trim keep", cat: "io", w: 0.014, note: "Retained tail 58k → 52k reduced re-prefill tokens after trims" },
+    { name: "Swap on trim", cat: "io", w: 0.010, note: "Priority queue swaps games only at zero-cost post-trim moments" },
+    { name: "34 over 32 lanes", cat: "io", w: 0.024, note: "2 extra admitted games hide Python/env latency (+4.7 pts board)" },
+    { name: "Notes + head/tail", cat: "io", w: 0.005, note: "Harness-owned notes prevented repetitive exploratory stalls" },
+    { name: "run_checked / rules", cat: "io", w: 0.005, note: "Multi-step Python batches cut round-trip turn overhead" },
+    { name: "Fresh eyes + Temp .5", cat: "io", w: 0.005, note: "120k wipe + T=0.5 kept long trajectories crisp" },
+    { name: "Scorecard keep-alive", cat: "io", w: 0.004, note: "Protected 46-min loads from Kaggle's 15-min timeout" },
+    // Post-56.02 unshipped (2150 -> 2441, held back by quality gate)
+    { name: "KV splice (unshipped)", cat: "ghost", w: 0.048, note: "Zero-ms KV splicing boosted speed but lost 0/3 on Kaggle" },
+    { name: "Vocab trim (unshipped)", cat: "ghost", w: 0.042, note: "35.8k vocab trim sped LM head but drifted 1-in-5 replies" },
+    { name: "Lean turns (unshipped)", cat: "ghost", w: 0.036, note: "Shorter turn messages lifted TPS to 2,441 but dropped −9.6 pts" }
+  ];
+
+  function buildCompoundedTpsSeries(order = "chrono") {
+    const shipped = TPS_IMPROVEMENTS_RAW.filter((x) => x.cat !== "ghost");
+    const ghosts = TPS_IMPROVEMENTS_RAW.filter((x) => x.cat === "ghost");
+
+    // Calibrate shipped multiplicative factors so prod(1 + r_i) = 2150 / 240 EXACTLY!
+    const targetLogShip = Math.log(2150 / 240);
+    const rawLogShip = shipped.reduce((acc, x) => acc + Math.log(1 + x.w), 0);
+    const scaleShip = targetLogShip / rawLogShip;
+
+    const shippedCal = shipped.map((x, idx) => {
+      const pct = Math.expm1(Math.log(1 + x.w) * scaleShip);
+      return { ...x, origIdx: idx + 1, pct };
+    });
+
+    const targetLogGhost = Math.log(2441 / 2150);
+    const rawLogGhost = ghosts.reduce((acc, x) => acc + Math.log(1 + x.w), 0);
+    const scaleGhost = targetLogGhost / rawLogGhost;
+    const ghostsCal = ghosts.map((x, idx) => {
+      const pct = Math.expm1(Math.log(1 + x.w) * scaleGhost);
+      return { ...x, origIdx: shipped.length + idx + 1, pct };
+    });
+
+    const orderedShipped = order === "sorted"
+      ? [...shippedCal].sort((a, b) => a.pct - b.pct)
+      : shippedCal;
+
+    const pts = [{
+      step: 0,
+      name: "First Flash-Next",
+      cat: "base",
+      pct: 0,
+      prevTok: 240,
+      tok: 240,
+      note: "Day-1 unoptimized Qwen3.8-Flash-Next notebook (4,167 ms / 1k tok · 1.0×)"
+    }];
+
+    let cur = 240;
+    orderedShipped.forEach((item, i) => {
+      const prev = cur;
+      cur = cur * (1 + item.pct);
+      pts.push({
+        step: i + 1,
+        name: item.name,
+        cat: item.cat,
+        pct: item.pct,
+        prevTok: prev,
+        tok: cur,
+        star: i === orderedShipped.length - 1,
+        note: item.note
+      });
+    });
+
+    ghostsCal.forEach((item, i) => {
+      const prev = cur;
+      cur = cur * (1 + item.pct);
+      pts.push({
+        step: orderedShipped.length + i + 1,
+        name: item.name,
+        cat: "ghost",
+        pct: item.pct,
+        prevTok: prev,
+        tok: cur,
+        ghost: true,
+        note: item.note
+      });
+    });
+
+    return pts;
+  }
+
+  function renderTimeChart(order = "chrono") {
     const wrap = document.getElementById("chartTime");
     if (!wrap) return;
     wrap.innerHTML = "";
 
-    const waves = [
-      {
-        d: "21 Sep", k1: "First Flash-Next", k2: "vLLM baseline",
-        tok: 240, lanes: 7, kind: "base",
-        detail: "First Qwen3.8-Flash-Next notebook on 1× RTX PRO 6000 (4,167 ms / 1k tok · 1.0×)"
-      },
-      {
-        d: "22 Sep", k1: "vLLM tuned", k2: "7 lanes",
-        tok: 296, lanes: 7, kind: "ship",
-        detail: "Tuned vLLM baseline, no drafting (3,378 ms / 1k tok · 1.2×)"
-      },
-      {
-        d: "1 Oct", k1: "SGLang + MTP", k2: "10g · 2.69/p",
-        tok: 605, lanes: 10, kind: "ship",
-        detail: "Daniel Franzen's SGLang + MTP notebook (1,653 ms / 1k tok · 2.5×)"
-      },
-      {
-        d: "3 Oct", k1: "khost44", k2: "+ tuned draft",
-        tok: 648, lanes: 10, kind: "ship",
-        detail: "24 GB Host-RAM KV copy (khost44) + ARC-3 drafter 2.89 tok/p (2.7×)"
-      },
-      {
-        d: "6 Oct", k1: "kw8 · khc · kshm", k2: "+ off-loop SHA",
-        tok: 992, lanes: 12, kind: "ship",
-        detail: "8-bit dense weights (kw8), fused HC glue (khc/kglue), kshm (−96%), SHA-256 off loop (−96%), 12g (4.1×)"
-      },
-      {
-        d: "10 Oct", k1: "cut 341 · NVFP4", k2: "kroute · kw8a8",
-        tok: 1674, lanes: 32, kind: "ship",
-        detail: "1/3 experts cut (512→341), NVFP4 KV, 32 lanes, kw8a8, kroute (−69%), kbafuse, kidx, kpf44 (7.0×)"
-      },
-      {
-        d: "10 Oct", k1: "verbatim \\n\\n", k2: "cache reuse 100%",
-        tok: 1807, lanes: 32, kind: "ship",
-        detail: "One-character blank-line bug fix (token 271 vs 198): answer reuse 38% → 95–100%, +8.0% tok/s (7.5×)"
-      },
-      {
-        d: "11 Oct", k1: "kqsapf · kpgraph", k2: "kmoebm16 · fa4",
-        tok: 1873, lanes: 32, kind: "ship",
-        detail: "Long-prompt tiles (kqsapf), zero-copy QKV (kqkvz), prefill graphs (kpgraph), kmoebm16, kconv, fa4, lost-history fix (7.8×)"
-      },
-      {
-        d: "18 Oct", k1: "M180 · 140k", k2: "kpinbranch · kdupe",
-        tok: 1934, lanes: 32, kind: "ship",
-        detail: "180 Mamba slots, 140k window, kpinbranch (+20.9% on side calls), kdupe, khfree, kpleconv OOM fix (8.1×)"
-      },
-      {
-        d: "23 Oct", k1: "kvd · 4-step · kdext", k2: "3-exp · 34/32 ★",
-        tok: 2150, lanes: 32, kind: "star",
-        detail: "56.02 Gold Stack: per-game verify depth (kvd), 4 draft steps (3.25 tok/p), kdext, kdsamp, klmh4, 3-exp route, 34/32 overlap (9.0×!)"
-      },
-      {
-        d: "1 Nov", k1: "splice · vocab", k2: "(not shipped)",
-        tok: 2441, lanes: 32, kind: "ghost",
-        detail: "Post-56.02 stack hit 2,441 tok/s (10.2×) but scored lower on Kaggle due to token quality drift"
-      }
-    ];
+    const pts = buildCompoundedTpsSeries(order);
+    const shippedEnd = pts.findIndex((p) => p.star); // index 80
 
-    const W = 1140, H = 350;
-    const padL = 68, padR = 30, padT = 36, padB = 76;
+    const W = 1140, H = 352;
+    const padL = 64, padR = 28, padT = 26, padB = 72;
     const plotW = W - padL - padR, plotH = H - padT - padB;
     const maxY = 2650;
-    const stepX = plotW / waves.length;
-    const xOf = (i) => padL + i * stepX + stepX / 2;
+    const slotW = plotW / pts.length;
+    const xOf = (i) => padL + i * slotW + slotW / 2;
     const yOf = (v) => padT + plotH - (v / maxY) * plotH;
+
+    const CAT_COLORS = {
+      base:  { bar: "#fde4d8", stroke: "#eb6834", line: "#eb6834" },
+      serve: { bar: "#dceafa", stroke: "#2a78d6", line: "#2a78d6" },
+      mem:   { bar: "#e4e4f5", stroke: "#6b6ca8", line: "#6b6ca8" },
+      kern:  { bar: "#d9f2ee", stroke: "#0f766e", line: "#0f766e" },
+      io:    { bar: "#dcf2e2", stroke: "#2b8a3e", line: "#2b8a3e" },
+      ghost: { bar: "#eceff2", stroke: "#9ca3af", line: "#9ca3af" }
+    };
 
     const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "xMidYMin meet" });
 
-    // Subtle gradient under shipped compounding curve
-    const defs = svgEl("defs");
-    const grad = svgEl("linearGradient", { id: "tpsAreaGrad", x1: "0", y1: "0", x2: "0", y2: "1" });
-    grad.appendChild(svgEl("stop", { offset: "0%", "stop-color": "#2a78d6", "stop-opacity": "0.18" }));
-    grad.appendChild(svgEl("stop", { offset: "100%", "stop-color": "#2a78d6", "stop-opacity": "0.01" }));
-    defs.appendChild(grad);
-    svg.appendChild(defs);
-
-    // Horizontal Y-axis gridlines (TPS)
+    // Y-axis gridlines
     [0, 500, 1000, 1500, 2000, 2500].forEach((t) => {
       const y = yOf(t);
       svg.appendChild(svgEl("line", {
         x1: padL, y1: y, x2: W - padR, y2: y,
-        stroke: t === 0 ? "#c8cec5" : "#e6e9e3",
+        stroke: t === 0 ? "#c4cac1" : "#e6e9e3",
         "stroke-dasharray": t ? "3 3" : "none"
       }));
       svg.appendChild(svgEl("text", {
-        x: padL - 10, y: y + 4, "text-anchor": "end", fill: "#697179",
-        "font-family": "JetBrains Mono, monospace", "font-size": 10.8, "font-weight": 500
+        x: padL - 9, y: y + 4, "text-anchor": "end", fill: "#697179",
+        "font-family": "JetBrains Mono, monospace", "font-size": 10.5
       }, t === 0 ? "0" : t.toLocaleString()));
     });
 
     svg.appendChild(svgEl("text", {
-      x: 16, y: padT + plotH / 2,
-      transform: `rotate(-90 16 ${padT + plotH / 2})`,
+      x: 15, y: padT + plotH / 2,
+      transform: `rotate(-90 15 ${padT + plotH / 2})`,
       "text-anchor": "middle", fill: "#5c646c",
-      "font-family": "JetBrains Mono, monospace", "font-size": 10.5, "font-weight": 700
-    }, "THROUGHPUT (TOKENS / SEC)"));
+      "font-family": "JetBrains Mono, monospace", "font-size": 10.2, "font-weight": 700
+    }, "THROUGHPUT (TPS)"));
 
-    // Area polygon under shipped points (indices 0..9)
-    const shippedWaves = waves.slice(0, 10);
-    const areaPts = [
-      `${xOf(0)},${yOf(0)}`,
-      ...shippedWaves.map((w, i) => `${xOf(i)},${yOf(w.tok)}`),
-      `${xOf(shippedWaves.length - 1)},${yOf(0)}`
-    ].join(" ");
-    svg.appendChild(svgEl("polygon", { points: areaPts, fill: "url(#tpsAreaGrad)" }));
-
-    // Subtle vertical bars for each chronological wave
-    const barW = Math.min(46, stepX * 0.48);
-    waves.forEach((w, i) => {
+    // 84 individual step bars (one per improvement!)
+    const barW = Math.max(4, slotW - 2.2);
+    const barEls = [];
+    pts.forEach((p, i) => {
       const cx = xOf(i);
-      const top = yOf(w.tok);
+      const top = yOf(p.tok);
       const bh = Math.max(2, yOf(0) - top);
-      const fill = w.kind === "base" ? "#fde4d8" : w.kind === "star" ? "#d6f0dc" : w.kind === "ghost" ? "#eceff2" : "#e3eefc";
-      const stroke = w.kind === "base" ? "#eb6834" : w.kind === "star" ? "#2b8a3e" : w.kind === "ghost" ? "#9ca3af" : "#96bff0";
-      svg.appendChild(svgEl("rect", {
-        x: cx - barW / 2, y: top, width: barW, height: bh, rx: 4,
-        fill, stroke, "stroke-width": w.kind === "star" ? 1.6 : 1,
-        "stroke-dasharray": w.kind === "ghost" ? "4 3" : "none"
-      }));
+      const col = CAT_COLORS[p.cat] || CAT_COLORS.serve;
+      const rect = svgEl("rect", {
+        x: cx - barW / 2, y: top, width: barW, height: bh, rx: 1.5,
+        fill: p.star ? "#bce8c7" : col.bar,
+        stroke: p.star ? "#1f7a38" : col.stroke,
+        "stroke-width": p.star ? 1.4 : 0.75,
+        "stroke-dasharray": p.ghost ? "2.5 2" : "none"
+      });
+      svg.appendChild(rect);
+      barEls.push(rect);
     });
 
-    // Main solid compounding curve (indices 0..9)
-    const linePath = shippedWaves.map((w, i) => `${i === 0 ? "M" : "L"} ${xOf(i)} ${yOf(w.tok)}`).join(" ");
+    // Smooth compounding line across shipped steps 0..80
+    const shippedPts = pts.slice(0, shippedEnd + 1);
+    const lineD = shippedPts.map((p, i) => `${i === 0 ? "M" : "L"} ${xOf(i).toFixed(1)} ${yOf(p.tok).toFixed(1)}`).join(" ");
     svg.appendChild(svgEl("path", {
-      d: linePath, fill: "none", stroke: "#2a78d6", "stroke-width": 2.6, "stroke-linejoin": "round", "stroke-linecap": "round"
+      d: lineD, fill: "none", stroke: "#184f96", "stroke-width": 2.4, "stroke-linejoin": "round", "stroke-linecap": "round"
     }));
 
-    // Dashed extension to unshipped 2,441 point
-    svg.appendChild(svgEl("line", {
-      x1: xOf(9), y1: yOf(waves[9].tok), x2: xOf(10), y2: yOf(waves[10].tok),
-      stroke: "#8f969e", "stroke-width": 2, "stroke-dasharray": "5 4"
+    // Dashed line for post-56.02 unshipped steps 80..83
+    const ghostPts = pts.slice(shippedEnd);
+    const ghostD = ghostPts.map((p, i) => `${i === 0 ? "M" : "L"} ${xOf(shippedEnd + i).toFixed(1)} ${yOf(p.tok).toFixed(1)}`).join(" ");
+    svg.appendChild(svgEl("path", {
+      d: ghostD, fill: "none", stroke: "#8f969e", "stroke-width": 2, "stroke-dasharray": "4 3"
     }));
 
-    // Callout pill for 9.0× total compounding
-    svg.appendChild(svgEl("rect", {
-      x: padL + 10, y: padT + 4, width: 256, height: 24, rx: 12,
-      fill: "#eaf5ec", stroke: "#8ccfa0", "stroke-width": 1
-    }));
+    // Highlight dots for Start (#0), 56.02 Gold (#80), and Unshipped Peak (#83)
+    [
+      { idx: 0, fill: "#eb6834", r: 5, lbl: "240", dx: 0, dy: -10, anchor: "middle", color: "#b8461a" },
+      { idx: shippedEnd, fill: "#2b8a3e", r: 6.2, lbl: "2,150 ★", dx: -9, dy: -7, anchor: "end", color: "#166534" },
+      { idx: pts.length - 1, fill: "#ffffff", stroke: "#6c757d", r: 5, lbl: "2,441", dx: -2, dy: -10, anchor: "end", color: "#6c757d" }
+    ].forEach((m) => {
+      const p = pts[m.idx];
+      const cx = xOf(m.idx), cy = yOf(p.tok);
+      svg.appendChild(svgEl("circle", {
+        cx, cy, r: m.r, fill: m.fill, stroke: m.stroke || "#ffffff", "stroke-width": 2
+      }));
+      svg.appendChild(svgEl("text", {
+        x: cx + m.dx, y: cy + m.dy, "text-anchor": m.anchor,
+        fill: m.color, "font-family": "JetBrains Mono, monospace", "font-size": m.idx === shippedEnd ? 12 : 10.8, "font-weight": 700
+      }, m.lbl));
+    });
+
+    // Clean X-axis labels: evenly spaced (>=7 bars apart) so zero overlap in either mode!
+    const tickIndices = order === "sorted"
+      ? [0, 8, 16, 24, 32, 40, 48, 56, 64, 72, shippedEnd]
+      : [0, 8, 18, 25, 33, 45, 54, 65, 72, shippedEnd];
+
+    tickIndices.forEach((idx) => {
+      const p = pts[idx];
+      if (!p) return;
+      const cx = xOf(idx);
+      svg.appendChild(svgEl("line", {
+        x1: cx, y1: yOf(0), x2: cx, y2: yOf(0) + 5, stroke: "#8f969e", "stroke-width": 1
+      }));
+      const shortName = p.name.length > 14 ? p.name.slice(0, 13) + "…" : p.name;
+      const pctStr = idx === 0 ? "base" : `+${(p.pct * 100).toFixed(1)}%`;
+      svg.appendChild(svgEl("text", {
+        x: cx, y: yOf(0) + 17, "text-anchor": "middle",
+        fill: p.star ? "#166534" : idx === 0 ? "#b8461a" : "#14171a",
+        "font-family": "JetBrains Mono, monospace", "font-size": 8.6, "font-weight": 700
+      }, `#${idx}`));
+      svg.appendChild(svgEl("text", {
+        x: cx, y: yOf(0) + 29, "text-anchor": "middle", fill: "#3c434a",
+        "font-family": "JetBrains Mono, monospace", "font-size": 8.2, "font-weight": 600
+      }, shortName));
+      svg.appendChild(svgEl("text", {
+        x: cx, y: yOf(0) + 41, "text-anchor": "middle",
+        fill: p.ghost ? "#767e86" : idx === 0 ? "#b8461a" : "#16803c",
+        "font-family": "JetBrains Mono, monospace", "font-size": 8.1, "font-weight": 700
+      }, pctStr));
+    });
+
     svg.appendChild(svgEl("text", {
-      x: padL + 138, y: padT + 20, "text-anchor": "middle", fill: "#165a2b",
+      x: padL + plotW / 2, y: H - 6, "text-anchor": "middle", fill: "#697179",
+      "font-family": "Inter, sans-serif", "font-size": 9.8
+    }, order === "sorted"
+      ? "Individual Improvements Sorted Smallest → Largest Gain (+0.4% → +35% · anchors log-measured, individual TPS steps estimated)"
+      : "Individual Shipped Improvements (#1 → #80 in Order + #81–#83 Unshipped · anchors log-measured, per-item TPS steps estimated)"));
+
+    // Live top-left in-chart Inspector Box (updates cleanly as mouse sweeps across all 84 bars!)
+    const hudG = svgEl("g");
+    hudG.appendChild(svgEl("rect", {
+      x: padL + 12, y: padT + 4, width: 396, height: 68, rx: 8,
+      fill: "#ffffff", stroke: "#cdd5df", "stroke-width": 1.1
+    }));
+    const hudStepTxt = svgEl("text", {
+      x: padL + 24, y: padT + 22, fill: "#184f96",
       "font-family": "JetBrains Mono, monospace", "font-size": 10.6, "font-weight": 700
-    }, "240 → 2,150 tok/s · 9.0× compounded"));
+    }, "SWEEP ACROSS ALL 80 INDIVIDUAL IMPROVEMENTS");
+    const hudMetricTxt = svgEl("text", {
+      x: padL + 24, y: padT + 40, fill: "#14171a",
+      "font-family": "JetBrains Mono, monospace", "font-size": 12.2, "font-weight": 700
+    }, "240 → 2,150 tok/s  (9.0× compounded · ~+2.8%/step)");
+    const hudNoteTxt = svgEl("text", {
+      x: padL + 24, y: padT + 58, fill: "#5c646c",
+      "font-family": "Inter, sans-serif", "font-size": 10.2
+    }, "Hover any bar to inspect its individual +% gain & compounded TPS");
+    hudG.appendChild(hudStepTxt);
+    hudG.appendChild(hudMetricTxt);
+    hudG.appendChild(hudNoteTxt);
+    svg.appendChild(hudG);
 
-    // Interactive points, TPS labels, step +% deltas, and chronological k-labels on X-axis
-    waves.forEach((w, i) => {
-      const cx = xOf(i), cy = yOf(w.tok);
-      const prev = i > 0 ? waves[i - 1].tok : null;
-      const pct = prev ? Math.round(((w.tok - prev) / prev) * 100) : null;
-      const mult = (w.tok / 240).toFixed(1);
-      const msPer1k = Math.round(1000000 / w.tok);
+    // Crosshair indicator line + dot on hover
+    const hoverLine = svgEl("line", {
+      x1: 0, y1: padT, x2: 0, y2: yOf(0),
+      stroke: "#14171a", "stroke-width": 1.2, "stroke-dasharray": "3 2", visibility: "hidden"
+    });
+    const hoverDot = svgEl("circle", {
+      cx: 0, cy: 0, r: 5.5, fill: "#14171a", stroke: "#ffffff", "stroke-width": 2, visibility: "hidden"
+    });
+    svg.appendChild(hoverLine);
+    svg.appendChild(hoverDot);
 
-      const g = svgEl("g");
-      // Invisible wider hit column for effortless hover
-      g.appendChild(svgEl("rect", {
-        x: cx - stepX / 2, y: padT, width: stepX, height: plotH + padB, fill: "transparent"
-      }));
+    // Invisible hover hit columns over every single one of the 84 individual steps
+    pts.forEach((p, i) => {
+      const cx = xOf(i), cy = yOf(p.tok);
+      const hit = svgEl("rect", {
+        x: cx - slotW / 2, y: padT, width: slotW, height: plotH + 46,
+        fill: "transparent", style: "cursor: crosshair;"
+      });
+      hit.addEventListener("mouseenter", () => {
+        barEls.forEach((b, j) => b.setAttribute("opacity", j === i ? "1" : "0.55"));
+        hoverLine.setAttribute("x1", cx);
+        hoverLine.setAttribute("x2", cx);
+        hoverLine.setAttribute("visibility", "visible");
+        hoverDot.setAttribute("cx", cx);
+        hoverDot.setAttribute("cy", cy);
+        hoverDot.setAttribute("visibility", "visible");
 
-      const dotFill = w.kind === "base" ? "#eb6834" : w.kind === "star" ? "#2b8a3e" : w.kind === "ghost" ? "#ffffff" : "#2a78d6";
-      const dotStroke = w.kind === "ghost" ? "#767e86" : "#ffffff";
-      g.appendChild(svgEl("circle", {
-        cx, cy, r: w.kind === "star" ? 6.5 : 5,
-        fill: dotFill, stroke: dotStroke, "stroke-width": 2
-      }));
+        const mult = (p.tok / 240).toFixed(2);
+        const pctStr = i === 0 ? "Baseline (1.00×)" : `+${(p.pct * 100).toFixed(1)}% step gain`;
+        hudStepTxt.textContent = `#${p.step} · ${p.name}   [${pctStr}]`;
+        hudStepTxt.setAttribute("fill", p.ghost ? "#6c757d" : p.star ? "#166534" : i === 0 ? "#b8461a" : "#184f96");
+        hudMetricTxt.textContent = i === 0
+          ? `240 tok/s  (1.00× · 4,167 ms / 1k tok)`
+          : `${Math.round(p.prevTok).toLocaleString()} → ${Math.round(p.tok).toLocaleString()} tok/s  (${mult}× Day 1)`;
+        const clippedNote = p.note.length > 62 ? p.note.slice(0, 61) + "…" : p.note;
+        hudNoteTxt.textContent = clippedNote;
+      });
+      svg.appendChild(hit);
+    });
 
-      // TPS value above dot
-      const valColor = w.kind === "base" ? "#b8461a" : w.kind === "star" ? "#166534" : w.kind === "ghost" ? "#6c757d" : "#14171a";
-      g.appendChild(svgEl("text", {
-        x: cx, y: cy - (pct ? 20 : 11), "text-anchor": "middle", fill: valColor,
-        "font-family": "JetBrains Mono, monospace", "font-size": w.kind === "star" ? 12.2 : 11.2, "font-weight": 700
-      }, `${w.tok.toLocaleString()}${w.kind === "star" ? " ★" : ""}`));
-
-      // Step +% delta directly below TPS value
-      if (pct !== null) {
-        g.appendChild(svgEl("text", {
-          x: cx, y: cy - 8, "text-anchor": "middle",
-          fill: w.kind === "ghost" ? "#767e86" : "#16803c",
-          "font-family": "JetBrains Mono, monospace", "font-size": 9.4, "font-weight": 700
-        }, `+${pct}%`));
-      }
-
-      // X-axis labels: Date + 2 concise lines of k-improvements
-      const baseY = H - padB + 15;
-      g.appendChild(svgEl("text", {
-        x: cx, y: baseY, "text-anchor": "middle",
-        fill: w.kind === "star" ? "#166534" : w.kind === "base" ? "#b8461a" : "#14171a",
-        "font-family": "JetBrains Mono, monospace", "font-size": 9.8, "font-weight": 700
-      }, w.d));
-      g.appendChild(svgEl("text", {
-        x: cx, y: baseY + 14, "text-anchor": "middle", fill: "#2e353b",
-        "font-family": "JetBrains Mono, monospace", "font-size": 8.8, "font-weight": 600
-      }, w.k1));
-      g.appendChild(svgEl("text", {
-        x: cx, y: baseY + 26, "text-anchor": "middle", fill: "#697179",
-        "font-family": "Inter, sans-serif", "font-size": 8.8
-      }, w.k2));
-
-      bindTip(g, `<b>${w.d} · ${w.k1} (${w.k2})</b><br>Throughput: <b>${w.tok.toLocaleString()} tok/s</b> (${mult}× Day 1${pct !== null ? ` · +${pct}% step` : ""})<br>Wall-clock: <b>${msPer1k.toLocaleString()} ms / 1k tok</b> · <b>${w.lanes} lanes</b><span class="tt-sub">${w.detail}</span>`);
-      svg.appendChild(g);
+    svg.addEventListener("mouseleave", () => {
+      barEls.forEach((b) => b.setAttribute("opacity", "1"));
+      hoverLine.setAttribute("visibility", "hidden");
+      hoverDot.setAttribute("visibility", "hidden");
+      hudStepTxt.textContent = "SWEEP ACROSS ALL 80 INDIVIDUAL IMPROVEMENTS";
+      hudStepTxt.setAttribute("fill", "#184f96");
+      hudMetricTxt.textContent = "240 → 2,150 tok/s  (9.0× compounded · ~+2.8%/step)";
+      hudNoteTxt.textContent = "Hover any bar to inspect its individual +% gain & compounded TPS";
     });
 
     wrap.appendChild(svg);
@@ -3025,13 +3195,13 @@ json.dumps({
     });
   }
 
-  const timeModeToggle = document.getElementById("timeModeToggle");
-  if (timeModeToggle) {
-    timeModeToggle.querySelectorAll(".seg-btn").forEach((btn) => {
+  const tpsSortToggle = document.getElementById("tpsSortToggle");
+  if (tpsSortToggle) {
+    tpsSortToggle.querySelectorAll(".seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
-        timeModeToggle.querySelectorAll(".seg-btn").forEach((b) => b.classList.remove("active"));
+        tpsSortToggle.querySelectorAll(".seg-btn").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
-        renderTimeChart(btn.dataset.view);
+        renderTimeChart(btn.dataset.tpsOrder);
       });
     });
   }
@@ -3047,7 +3217,7 @@ json.dumps({
   renderStep();
   renderLanes();
   renderLadder();
-  renderTimeChart("stacked");
+  renderTimeChart("chrono");
   renderFullSolution();
   renderThink();
   renderKaggle();

@@ -42,8 +42,8 @@
           <div class="hero-roadmap">
             <div class="road-step s1">
               <div class="rs-k">Act I · Harness</div>
-              <b>Swap, Trim &amp; Re-Prefill</b>
-              <span>How 110 conversations share one GPU — plus KV splicing &amp; prefix caching.</span>
+              <b>Prompt, Tools &amp; Trimming</b>
+              <span>Full system prompt, Python tool, notes memory, 140k trim/swap &amp; cache.</span>
             </div>
             <div class="road-step s2">
               <div class="rs-k">Act II · Memory</div>
@@ -56,9 +56,9 @@
               <span>Cutting decode, prefill &amp; invisible scheduler overhead by 72%.</span>
             </div>
             <div class="road-step s4">
-              <div class="rs-k">Act IV · Limits</div>
-              <b>RL &amp; Token Quality</b>
-              <span>8 RL attempts, the 56.02 plateau, and when to stop optimizing speed.</span>
+              <div class="rs-k">Act IV · Eval &amp; Limits</div>
+              <b>RL, Local Board &amp; Quality</b>
+              <span>8 RL runs, Board vs. Kaggle gap, 56.02 plateau &amp; token quality.</span>
             </div>
           </div>
 
@@ -191,9 +191,102 @@
     </section>
 
     <!-- ============================================================ -->
-    <!-- SLIDE 4 · ACT I: RECREATED LEFT-PANEL CONTEXT TRIM ANIMATION -->
+    <!-- SLIDE 4 · ACT I: FULL SYSTEM PROMPT, TOOL CALLS & HARNESS    -->
     <!-- ============================================================ -->
-    <section class="slide" data-section="Act I · Trimming &amp; Swapping" data-title="Context Overflow: Trim Initial Turns, Re-Prefill (or Splice), Keep Going" data-time="3:15 – 5:15"
+    <section class="slide" data-section="Act I · Agent &amp; System Prompt" data-title="Inside the Harness: Full System Prompt, Tools &amp; Notes" data-time="3:15 – 4:45"
+      data-notes="Before looking at how 110 conversations share a card, let's look inside the actual 56.02 harness — here on the left is the full system prompt we hand to the model (scrollable, and you can click any of the four cards on the right to jump straight to that clause). Four things define the agent: (1) Visual & Game Guidance: every turn attaches the 512px board image + diff image so the model reads the screen like a human first before writing code; (2) Exactly ONE tool — python(code) — with a 30s sandbox and preloaded runtime state (current_frame.segmentation with 4-connected object hashes & adjacency, .ascii, previous_frame, history, transitions, valid_actions, last_action_result); (3) Action & Verification helpers inside Python: action([...]) for single moves or whole planned batches, run_checked([(move, expect), ...]) to halt on the first surprise, check_rule(rule) to verify hypotheses against recorded transitions, plus ACTION7 undo and rate-limited RESET; (4) Persistent Notes Memory & Retained Functions: harness-owned markdown notes (notes.read/write/append, shown head+tail > 6,000 chars) that survive timeouts and trims, game-long retained helper functions listed back every turn, Goal-First on turn 1, and Fresh Eyes (≤400w handover) if stuck 120k tokens on a level.">
+      <div class="slide-inner">
+        <div class="slide-head" style="margin-bottom: clamp(10px, 1.4vh, 16px);">
+          <div class="kicker"><span class="dot"></span>Act I · Agent &amp; Harness Internals · Interactive</div>
+          <h2 class="slide-title">Inside the 56.02 harness: full system prompt, tools &amp; memory</h2>
+          <p class="slide-sub">Every game runs an observe → Python → act loop with exactly one tool (<code>python</code>). Click any feature on the right to spotlight its exact prompt clause.</p>
+        </div>
+
+        <div class="slide-body">
+          <div class="grid-2" style="grid-template-columns: 1.25fr 0.95fr; gap: clamp(14px, 1.8vw, 24px);">
+            <!-- Left: Complete scrollable 56.02 system prompt -->
+            <div class="prompt-doc">
+              <div class="prompt-doc-head">
+                <span>56.02 SYSTEM PROMPT (prompts.py + kaggle-5602)</span>
+                <span style="color:var(--muted);">Scroll or click right →</span>
+              </div>
+              <div class="prompt-scroll" id="promptScroll">
+                <div class="p-block active" data-section="vision">
+                  <div class="pb-hdr">1 · Game Overview &amp; Looking at the Screen</div>
+                  <pre>Game overview:
+- You are solving a multi-level game. Understand the mechanics of each level after a few exploratory actions; solve each level to win.
+- Treat each turn as one observe-plan-act cycle: re-understand the newest frame, update your working world model, choose the next short action sequence, execute it, and re-evaluate.
+- Levels often build on earlier mechanics, but layouts and new elements can change. Not everything on screen is puzzle (some elements are HUD/move counters/legends).
+- 64×64 viewport (attached as 512 px image + diff image). Read the picture first in plain language; bigger connected shapes usually matter more. Do not assume a player avatar exists or assume background color.
+- Pressing a button is how you find out. A turn that ends without acting teaches you nothing.</pre>
+                </div>
+
+                <div class="p-block" data-section="tool">
+                  <div class="pb-hdr">2 · Single Tool: python(code) &amp; Preloaded Runtime State</div>
+                  <pre>Tool session rules:
+- You have exactly ONE tool: `python` (one ephemeral `code` string; hard 30-second limit; capped output). Stdlib whitelist only (collections, heapq, itertools, math, re, json, ...).
+- Preloaded variables in every `python` call:
+  • `current_frame` — exposes `.segmentation` ({nodes:[id,color,hash,pixels,boundary,children], adjacency_list}), `.ascii`, `.step`, `.level`, `.shape` (raw grid intentionally hidden; use `.segmentation` as primary view).
+  • `previous_frame`, `history` (list of .action/.frame; history[-1] == current_frame), `transitions` (.before_frame/.after_frame/.result), `last_transition`, `last_action_result` (board_changed, level_completed, game_over, valid_actions, animation stats).
+  • `valid_actions` — currently legal controls (UP/DOWN/LEFT/RIGHT, SPACE, MOUSE(row,col), ACTION7 undo, RESET).
+- Never print full boards; return compact derived diffs, coordinates, or BFS/search plans.</pre>
+                </div>
+
+                <div class="p-block" data-section="actions">
+                  <div class="pb-hdr">3 · Actions, Batched Execution &amp; Checked Verification</div>
+                  <pre>Acting &amp; checking inside `python`:
+- `action(actions)` — execute one move or an ordered batch, e.g. `action(['UP','UP','LEFT'])` or `action([{'action':'MOUSE','row':4,'col':7}])`. All runtime variables refresh immediately after each call, so one snippet can probe, loop, or run BFS/shortest-path search.
+- `ACTION7` is undo (use whenever available); `RESET` restarts current level (rate-limited ≤1 per 20 actions). Stop immediately on `game_over` / `level_completed` / `done`.
+- `run_checked([(move, expect), ...])` — plays moves one by one and halts at the FIRST failed expectation ({(row,col): letter} or predicate on frame), preventing blind move burn.
+- `check_rule(rule)` — replays all recorded transitions on this level through `rule(before, action, after)` to verify candidate mechanics against ground truth; `letter_at`/`letters_at` inspect cells.</pre>
+                </div>
+
+                <div class="p-block" data-section="memory">
+                  <div class="pb-hdr">4 · Persistent Notes Memory, Retained Functions &amp; Goal-First</div>
+                  <pre>Memory &amp; persistence across turns/trims:
+- `notes` — harness-owned markdown document per game: `notes.read()`, `notes.write(text)`, `notes.append(text)`. Survives tool timeouts, level changes, and 140k history trims (ordinary Python vars/files do not). Keep CONFIRMED mechanics, HYPOTHESES, LESSONS, budget left. Shown back after every trim &amp; new level (head + tail past 6,000 chars).
+- Retained functions — helper functions you define (BFS, object trackers) stay defined across the whole game and are listed back every turn (level-1 tools still work on level 6).
+- Goal first (turn 1 of each level) — before acting, write into `notes` what "solved" looks like, target objects/positions, and how you will recognize success.
+- Fresh eyes (wipe) — after 120k tokens stuck on one level, write a ≤400-word handover note, clear the thread, and resume on the same board (max 3 per level). Sampling: T = 0.5, top-p = 0.95, top-k = 20.</pre>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right: Clickable feature breakdown linked to the prompt -->
+            <div class="col" style="justify-content: space-between;" id="promptFeatList">
+              <button type="button" class="feat-btn active" data-target="vision">
+                <div class="fb-k">1 · Observation Loop</div>
+                <h3>512 px Frame + Diff Image First</h3>
+                <p>Each turn sends the 64×64 grid rendered at 8× (256 vision tokens) plus a pixel diff image. Model reads visually first, then uses code to verify details and act.</p>
+              </button>
+
+              <button type="button" class="feat-btn" data-target="tool">
+                <div class="fb-k">2 · Single Tool Call</div>
+                <h3>One Tool: <code>python(code)</code> + Object Graph</h3>
+                <p>30s sandbox preloaded with <code>current_frame.segmentation</code> (4-connected object hashes &amp; adjacency), <code>transitions</code>, and <code>valid_actions</code> — built for BFS &amp; diffs.</p>
+              </button>
+
+              <button type="button" class="feat-btn" data-target="actions">
+                <div class="fb-k">3 · Execution &amp; Verification</div>
+                <h3><code>action()</code>, <code>run_checked()</code> &amp; <code>check_rule()</code></h3>
+                <p>Supports multi-step batches, stops automatically on the first unexpected state, and replays candidate rules against every recorded move on the level.</p>
+              </button>
+
+              <button type="button" class="feat-btn" data-target="memory">
+                <div class="fb-k">4 · Persistent Memory &amp; Helpers</div>
+                <h3>Notes Memory (+8.8 Kaggle), Retained Code &amp; Fresh Eyes</h3>
+                <p>Harness-owned <code>notes</code> (head+tail &gt; 6k chars) &amp; game-long retained Python functions survive trims and timeouts; Goal-First frames turn 1; Fresh Eyes breaks 120k stalls.</p>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <!-- SLIDE 5 · ACT I: RECREATED LEFT-PANEL CONTEXT TRIM ANIMATION -->
+    <!-- ============================================================ -->
+    <section class="slide" data-section="Act I · Trimming &amp; Swapping" data-title="Context Overflow: Trim Initial Turns, Re-Prefill (or Splice), Keep Going" data-time="4:45 – 6:15"
       data-notes="Here is how we structure trimming and swapping for one game's prompt. Watch the 140k vertical context window on the left: under the always-kept system prompt and notes, turns stack up one by one. When the next turn would overflow 140k, we have to shrink the KV cache somehow — so we cut away the initial turns (~first half), move the kept ~52k recent turns straight up under notes, and keep filling again! In Standard mode, cutting the initial turns shifts the prefix so the GPU re-prefills the kept ~52k from scratch (~340 trims/run, only 8% of the clock) — AND because the old KV prefix is already cold right at that trim boundary, that is the one free moment to swap the GPU slot with a waiting game from the queue (swap, swap, swap). Toggle 'KV Splicing' at the top of the diagram to show the shortcut: instead of re-prefilling the kept 52k, push their cached KV blocks straight up in place (0 ms prefill) and keep going — fast in theory, though lossy in practice (lost 3/3 on Kaggle).">
       <div class="slide-inner">
         <div class="slide-head" style="margin-bottom: clamp(10px, 1.4vh, 16px);">
@@ -333,39 +426,7 @@
     </section>
 
     <!-- ============================================================ -->
-    <!-- SLIDE 7 · OFFLINE EVAL & THE EVALUATION GAP                  -->
-    <!-- ============================================================ -->
-    <section class="slide" data-section="Act I · Evaluation Gap" data-title="Board Liked 12. Kaggle Liked 3." data-time="7:00 – 8:15"
-      data-notes="One last reality check before moving to memory & inference: Kaggle gives 1 submission/day, so we built a 50-game offline board (Score Climb: 25 public + 25 copycats, 2–4 hrs on GCP Spot RTX PRO 6000s). Even with 8 identical controls, board SD was 1.9 pts and Kaggle same-package resubmission swung ±3.4 pts. Worse: our board liked 12 of these 17 ideas, while Kaggle agreed on only 3 and went DOWN on 9! Notice Splice (+2.6 board → −8.7 Kaggle), Predict-before-acting (+0.7 → −11.5), and Relaxed acceptance (+5.0 → −3.5). That's why we relied on our Golden Rule: exact speedups ship on microbenchmarks, lossy changes must prove themselves on Kaggle.">
-      <div class="slide-inner">
-        <div class="slide-head">
-          <div class="kicker orange"><span class="dot"></span>Act I · Offline Evaluation · Interactive</div>
-          <h2 class="slide-title">Our local board liked 12 ideas. Kaggle agreed on 3.</h2>
-          <p class="slide-sub">Offline Score Climb (25 public + 25 copycats, <code>σ = 1.9</code>; Kaggle resubmit swing <code>±3.4</code>). Filled dot = board Δ; arrow → open ring = Kaggle Δ.</p>
-        </div>
-
-        <div class="slide-body">
-          <div class="chart-card">
-            <div class="chart-head">
-              <div class="chart-legend">
-                <span><i class="dot" style="background:var(--c-decode)"></i>Local Board Δ</span>
-                <span><i class="ring" style="border-color:var(--c-decode)"></i>Kaggle Δ (agreed / win)</span>
-                <span><i class="dot" style="background:var(--c-new)"></i>Board ↑ but Kaggle ↓ (9 ideas)</span>
-              </div>
-              <div class="seg-toggle" id="deltaFilter">
-                <button type="button" class="seg-btn active" data-filter="all">All 17</button>
-                <button type="button" class="seg-btn good" data-filter="wins">Kaggle Wins (4)</button>
-                <button type="button" class="seg-btn warn" data-filter="disagree">Board ↑ / Kaggle ↓ (9)</button>
-              </div>
-            </div>
-            <div class="svg-wrap" id="chartDelta2"></div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ============================================================ -->
-    <!-- SLIDE 8 · ACT II: MEMORY OPTIMIZATION — SERVING AS-IS LIMIT  -->
+    <!-- SLIDE 7 · ACT II: MEMORY OPTIMIZATION — SERVING AS-IS LIMIT  -->
     <!-- ============================================================ -->
     <section class="slide" data-section="Act II · Memory Optimization" data-title="Serving As-Is Wall → Free VRAM Unlocks Everything" data-time="8:15 – 9:45"
       data-notes="Now Act 2: Memory Optimization — the bridge from our swapping harness into inference speed. Look at what happens if we serve Qwen3.8-Flash-Next AS IS on our 96 GB card. On vLLM (Sept 22): weights take 76.0 GiB, leaving only 13.8 GiB for KV cache (984k tokens) — enough for just 7 concurrent games and 296 tok/s! On Daniel's Oct 1 SGLang + MTP notebook: weights + drafter take 74.6 GiB, leaving only 11.6 GiB KV (1.01M tokens) — capped at 10 games and 605 tok/s! That makes our #1 systems goal crystal clear: maximize free GPU RAM. Because every freed gigabyte buys TWO wins at once: (1) larger context windows (fewer swaps and re-prefills!), AND (2) stuffing more concurrent lanes! Watch the bottom chart: pruning 1/3 of routed MoE experts (512 → 341/layer, freeing ~20–24 GiB) + NVFP4 4-bit KV cache + exact deduping (kdupe +2.04 GB, khfree +0.57 GiB, 180 Mamba slots) nearly quadrupled KV capacity from 1.01M → 3.80M tokens and scaled live concurrency from 10 → 32 games.">
@@ -673,6 +734,38 @@
     </section>
 
     <!-- ============================================================ -->
+    <!-- SLIDE 12 · OFFLINE EVAL VS KAGGLE (AFTER INFERENCE & RL!)    -->
+    <!-- ============================================================ -->
+    <section class="slide" data-section="Act IV · Offline Evaluation" data-title="Board Liked 12. Kaggle Agreed on 3." data-time="14:45 – 16:00"
+      data-notes="Now that you've seen our harness changes, inference optimizations, and RL attempts, look at how we evaluated them all offline before burning our 1 submission/day on Kaggle. We built Score Climb: 50 games (the 25 official games + 25 copycats we authored), 2–4 hrs/run on GCP Spot RTX PRO 6000s (~1,950 full runs total). Even across 8 identical controls, board SD was 1.9 pts and resubmitting the exact same package on Kaggle swung ±3.4 pts. Now look at the paired results across ALL our harness, inference, and RL packages: our local board liked 12 of these ideas — Kaggle agreed on only 3 and went DOWN on 9! Look at every lossy trick we just discussed: Relaxed acceptance 0.7 (+5.0 board → −3.5 Kaggle), Splice (+2.6 → −8.7), Vocab trim (−0.2 → −3.8), Lean turns + vocab trim (+1.9 → −9.6), Predict before acting (+0.7 → −11.5), RL LoRAs (−1.7, −8.1). That evaluation gap explains why our final 10 days hit a wall.">
+      <div class="slide-inner">
+        <div class="slide-head">
+          <div class="kicker"><span class="dot"></span>Act IV · Offline Evaluation vs. Kaggle · Interactive</div>
+          <h2 class="slide-title">Our local board liked 12 ideas. Kaggle agreed on 3.</h2>
+          <p class="slide-sub">Offline Score Climb (25 official + 25 copycats, <code>σ = 1.9</code>; Kaggle same-package swing <code>±3.4</code>) across harness, inference &amp; RL packages.</p>
+        </div>
+
+        <div class="slide-body">
+          <div class="chart-card">
+            <div class="chart-head">
+              <div class="chart-legend">
+                <span><i class="dot" style="background:var(--c-decode)"></i>Local Board Δ</span>
+                <span><i class="ring" style="border-color:var(--c-decode)"></i>Kaggle Δ (agreed / win)</span>
+                <span><i class="dot" style="background:var(--c-new)"></i>Board ↑ but Kaggle ↓ (9 ideas)</span>
+              </div>
+              <div class="seg-toggle" id="deltaFilter">
+                <button type="button" class="seg-btn active" data-filter="all">All 17</button>
+                <button type="button" class="seg-btn good" data-filter="wins">Kaggle Wins (4)</button>
+                <button type="button" class="seg-btn warn" data-filter="disagree">Board ↑ / Kaggle ↓ (9)</button>
+              </div>
+            </div>
+            <div class="svg-wrap" id="chartDelta2"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
     <!-- SLIDE 13 · FULL-WIDTH 37-SUBMISSION KAGGLE STAIRCASE         -->
     <!-- ============================================================ -->
     <section class="slide" data-section="Act IV · The Plateau" data-title="Where Speed Stopped Helping (37 Submissions)" data-time="14:45 – 16:00"
@@ -925,7 +1018,7 @@
       <button type="button" class="hud-btn" id="btnOverview" title="Slide overview (G)">Slides <code>G</code></button>
       <button type="button" class="hud-btn" id="btnFullscreen" title="Fullscreen (F)">Full <code>F</code></button>
       <button type="button" class="hud-btn" id="btnPrev" aria-label="Previous slide">←</button>
-      <span class="hud-counter" id="hudCounter">01 / 16</span>
+      <span class="hud-counter" id="hudCounter">01 / 17</span>
       <button type="button" class="hud-btn" id="btnNext" aria-label="Next slide">→</button>
     </div>
   </footer>

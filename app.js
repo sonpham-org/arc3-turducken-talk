@@ -366,7 +366,35 @@
   }
 
   /* ------------------------------------------------------------------------
-     Slide 4: Faithful Left-Panel Recreation of Turducken 140k Trim Animation
+     Slide 4: Interactive 56.02 System Prompt Explorer
+     ------------------------------------------------------------------------ */
+  function initPromptExplorer() {
+    const featList = document.getElementById("promptFeatList");
+    const scrollBox = document.getElementById("promptScroll");
+    if (!featList || !scrollBox) return;
+    const blocks = Array.from(scrollBox.querySelectorAll(".p-block"));
+    const btns = Array.from(featList.querySelectorAll(".feat-btn"));
+
+    function selectSection(key) {
+      btns.forEach((b) => b.classList.toggle("active", b.dataset.target === key));
+      blocks.forEach((bl) => {
+        const hit = bl.dataset.section === key;
+        bl.classList.toggle("active", hit);
+        if (hit) {
+          scrollBox.scrollTo({ top: Math.max(0, bl.offsetTop - scrollBox.offsetTop - 8), behavior: "smooth" });
+        }
+      });
+    }
+
+    btns.forEach((btn) => btn.addEventListener("click", () => selectSection(btn.dataset.target)));
+    blocks.forEach((bl) => {
+      bl.style.cursor = "pointer";
+      bl.addEventListener("click", () => selectSection(bl.dataset.section));
+    });
+  }
+
+  /* ------------------------------------------------------------------------
+     Slide 5: Faithful Left-Panel Recreation of Turducken 140k Trim Animation
      Exact palette, turn sizes & physics from render_trim_swap.py
      ------------------------------------------------------------------------ */
   let trimAnimRunning = true;
@@ -708,7 +736,7 @@
       if (!lastTs) lastTs = ts;
       const dt = Math.min(80, ts - lastTs);
       lastTs = ts;
-      if (trimAnimRunning && current === 3) {
+      if (trimAnimRunning && current === 4) {
         advanceState(dt);
       }
       requestAnimationFrame(rafLoop);
@@ -1520,6 +1548,7 @@
   // Render everything
   renderGameSplit();
   renderModelSizes();
+  initPromptExplorer();
   initTrimWindowAnim();
   initCacheToggle();
   renderDelta2("all");

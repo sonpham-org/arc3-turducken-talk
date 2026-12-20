@@ -2689,7 +2689,7 @@ json.dumps({
     if (!rdList) return;
     rdList.innerHTML = "";
     if (!reviewNotes.length) {
-      rdList.innerHTML = `<div class="rd-empty">No review notes yet.<br><br><strong>Middle-click</strong> anywhere on a slide (or click <strong>+ This Slide</strong> above) to drop a comment pin, then click <strong>Copy All for Agent</strong> to send all feedback at once.</div>`;
+      rdList.innerHTML = `<div class="rd-empty">No review notes yet.<br><br><strong>Right-click</strong> anywhere on a slide to drop a comment pin, dictate with Wispr Flow (or type), press <strong>Enter</strong>, then click <strong>Copy All for Agent</strong>.</div>`;
       return;
     }
 
@@ -2784,19 +2784,26 @@ json.dumps({
   }
 
   // Trigger pin drop via:
-  // 1) Alt + Left-Click anywhere on a slide (always works alongside Wispr Flow!)
-  // 2) Regular Left-Click while Pin Mode (P) is active
-  // 3) Middle-Click (only if the popover is NOT already open, so middle-clicking for Wispr Flow never steals focus!)
+  // 1) Right-Click anywhere on a slide (Shift+Right-Click keeps native browser menu)
+  // 2) Alt + Left-Click anywhere on a slide
+  // 3) Regular Left-Click while Pin Mode (P) is active
+  document.addEventListener("contextmenu", (e) => {
+    if (e.shiftKey) return;
+    const ignored = e.target.closest(".hud, .overview-modal, .review-drawer, .review-popover, .notes-drawer, .review-pin, input, textarea");
+    if (ignored) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dropPinAtEvent(e);
+  }, true);
+
   function handlePinTrigger(e) {
     const ignored = e.target.closest(".hud, .overview-modal, .review-drawer, .review-popover, .notes-drawer, .review-pin");
     if (ignored) return;
 
     const isAltLeft = e.button === 0 && e.altKey;
     const isPinModeLeft = e.button === 0 && pinMode;
-    const isMiddle = e.button === 1 && !reviewPopover?.classList.contains("open");
 
-    if (!isAltLeft && !isPinModeLeft && !isMiddle) return;
-    if (isMiddle && e.target.closest("a")) return;
+    if (!isAltLeft && !isPinModeLeft) return;
 
     e.preventDefault();
     e.stopPropagation();
@@ -2806,7 +2813,6 @@ json.dumps({
     }
   }
   document.addEventListener("mousedown", handlePinTrigger, true);
-  document.addEventListener("auxclick", handlePinTrigger, true);
   document.addEventListener("click", (e) => {
     if ((e.altKey || pinMode) && !e.target.closest(".hud, .overview-modal, .review-drawer, .review-popover, .notes-drawer, .review-pin")) {
       e.preventDefault();

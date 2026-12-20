@@ -234,11 +234,41 @@
     "#F93C31", "#1E93FF", "#88D8F1", "#FFDC00", "#FF851B", "#921231", "#4FCC30", "#A356D6"
   ];
 
+  const OFFICIAL_GAME_CATALOG = [
+    { id: "ar25-0c556536", label: "AR25", cls: "Ar25", thumb: "ar25" },
+    { id: "bp35-0a0ad940", label: "BP35", cls: "Bp35", thumb: "bp35" },
+    { id: "cd82-fb555c5d", label: "CD82", cls: "Cd82", thumb: "cd82" },
+    { id: "cn04-2fe56bfb", label: "CN04", cls: "Cn04", thumb: "cn04" },
+    { id: "dc22-fdcac232", label: "DC22", cls: "Dc22", thumb: "dc22" },
+    { id: "ft09-0d8bbf25", label: "FT09", cls: "Ft09", thumb: "ft09" },
+    { id: "g50t-5849a774", label: "G50T", cls: "G50t", thumb: "g50t" },
+    { id: "ka59-38d34dbb", label: "KA59", cls: "Ka59", thumb: "ka59" },
+    { id: "lf52-271a04aa", label: "LF52", cls: "Lf52", thumb: "lf52" },
+    { id: "lp85-305b61c3", label: "LP85", cls: "Lp85", thumb: "lp85" },
+    { id: "ls20-9607627b", label: "LS20", cls: "Ls20", thumb: "ls20" },
+    { id: "m0r0-492f87ba", label: "M0R0", cls: "M0r0", thumb: "m0r0" },
+    { id: "r11l-495a7899", label: "R11L", cls: "R11l", thumb: "r11l" },
+    { id: "re86-8af5384d", label: "RE86", cls: "Re86", thumb: "re86" },
+    { id: "s5i5-18d95033", label: "S5I5", cls: "S5i5", thumb: "s5i5" },
+    { id: "sb26-7fbdac44", label: "SB26", cls: "Sb26", thumb: "sb26" },
+    { id: "sc25-635fd71a", label: "SC25", cls: "Sc25", thumb: "sc25" },
+    { id: "sk48-d8078629", label: "SK48", cls: "Sk48", thumb: "sk48" },
+    { id: "sp80-589a99af", label: "SP80", cls: "Sp80", thumb: "sp80" },
+    { id: "su15-1944f8ab", label: "SU15", cls: "Su15", thumb: "su15" },
+    { id: "tn36-ef4dde99", label: "TN36", cls: "Tn36", thumb: "tn36" },
+    { id: "tr87-cd924810", label: "TR87", cls: "Tr87", thumb: "tr87" },
+    { id: "tu93-0768757b", label: "TU93", cls: "Tu93", thumb: "tu93" },
+    { id: "vc33-5430563c", label: "VC33", cls: "Vc33", thumb: "vc33" },
+    { id: "wa30-ee6fef47", label: "WA30", cls: "Wa30", thumb: "wa30" }
+  ];
+
   let simDoAction = null;
   let simDoReset = null;
+  let simSelectGameById = null;
 
   function initLiveGameSimulator() {
     const sw = document.getElementById("liveGameSwitch");
+    const sel = document.getElementById("liveGameSelect");
     const canvas = document.getElementById("simCanvas");
     const preview = document.getElementById("simPreview");
     const gameNameEl = document.getElementById("simGameName");
@@ -532,12 +562,35 @@ json.dumps({
     simDoAction = doAction;
     simDoReset = doReset;
 
-    sw.querySelectorAll(".seg-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        sw.querySelectorAll(".seg-btn").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        loadGame({ id: btn.dataset.game, cls: btn.dataset.cls, label: btn.textContent.trim(), thumb: btn.dataset.thumb });
+    // Populate all 25 official public games in the dropdown
+    if (sel) {
+      sel.innerHTML = "";
+      OFFICIAL_GAME_CATALOG.forEach((g) => {
+        const opt = document.createElement("option");
+        opt.value = g.id;
+        opt.textContent = `All 25: ${g.label}`;
+        if (g.id === currentGame.id) opt.selected = true;
+        sel.appendChild(opt);
       });
+    }
+
+    function selectById(gid) {
+      const found = OFFICIAL_GAME_CATALOG.find((g) => g.id === gid || g.thumb === gid);
+      if (!found) return;
+      sw.querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.game === found.id));
+      if (sel) sel.value = found.id;
+      loadGame(found);
+    }
+
+    simSelectGameById = selectById;
+
+    sw.querySelectorAll(".seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => selectById(btn.dataset.game));
+    });
+
+    sel?.addEventListener("change", () => {
+      selectById(sel.value);
+      sel.blur();
     });
 
     dpadBtns.forEach((b) => b.addEventListener("click", () => doAction(parseInt(b.dataset.act, 10))));
@@ -574,8 +627,13 @@ json.dumps({
       OFFICIAL_GAMES_25.forEach((code) => {
         const tile = document.createElement("div");
         tile.className = "game-tile";
-        tile.title = `Official ARC-AGI-3 game: ${code}`;
+        tile.style.cursor = "pointer";
+        tile.title = `Click to play ${code.toUpperCase()} live on Slide 2`;
         tile.innerHTML = `<img src="assets/games/${code}.png" alt="ARC-AGI-3 game ${code}" loading="eager"><span class="gt-code">${code}</span>`;
+        tile.addEventListener("click", () => {
+          simSelectGameById?.(code);
+          goTo(1);
+        });
         train.appendChild(tile);
       });
     }

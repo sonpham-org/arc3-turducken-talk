@@ -1684,6 +1684,9 @@ code {
 .arch-svg.has-hover .arch-node:not(.is-active) {
   opacity: 0.78;
 }
+.arch-node.is-dimmed {
+  opacity: 0.18 !important;
+}
 .arch-node.is-pinned .node-bg {
   stroke-width: 2.3;
 }

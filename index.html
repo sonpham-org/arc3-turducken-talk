@@ -686,28 +686,40 @@
     </section>
 
     <!-- ============================================================ -->
-    <!-- SLIDE 11 · FULL SOLUTION ARCHITECTURE (INTERACTIVE DIAGRAM)  -->
+    <!-- SLIDE 11 · FULL SOLUTION ARCHITECTURE (ALL 105 INNOVATIONS)  -->
     <!-- ============================================================ -->
-    <section class="slide" data-section="Full Solution · Overview" data-title="Full Solution Architecture: Every Innovation &amp; Gain" data-time="13:00 – 14:15"
-      data-notes="Here is the entire 56.02 Gold-Medal stack in one architecture diagram — inspired by Yi-Chia Chen & Simon Frieder's 'No Silver Bullets' diagrams. Every box is live and hoverable: move the cursor across any component to inspect its exact percentage gain. Left column (A) is our Agent Harness & Scheduler: 34 admitted games overlapping 32 decode lanes (+4.7 pts), single python(code) sandbox with structured segmentation, persistent notes across 140k trim-and-refill windows, verbatim prefix + side-call KV pinning (+8.0% and +20.9% tok/s), and moving SHA-256 hashing & image copies off the scheduler loop (−96% stall). Middle column (B) is Model Compression & VRAM Budget: cutting 1/3 of routed experts (512→341, −20 GiB), W8A8 dense + 4-bit experts, NVFP4 KV cache (3.8× context to 3.80M tokens), and exact deduping (+4.4 GiB) — bringing weights from 76→46.2 GiB. Right column (C) is our Custom SGLang Kernel Stack: MoE routing/blocks (−69% / −10.5%), row-sized int8 dense GEMMs (−21–32%), sparse attention indexer & linear conv (−38% / −52%), game-tuned 4-step MTP drafters (+20.8% tok/pass), and FA4 vision + prefill graphs (−76% / −35%). Across the bottom: 177 GB Host RAM holds the 94 GB PLE table + 24 GB write-through KV (+7.5% tok/s) + SHM ring; and on the bottom-right in dashed terracotta are the four tempting speedups we deliberately rejected (3-bit experts, vocab trim, KV splicing, 8× RL) when quality gates caught silent regressions.">
+    <section class="slide" data-section="Full Solution · Overview" data-title="Full Solution Architecture: All 105 Innovations &amp; Gains" data-time="13:00 – 14:15"
+      data-notes="Here is our COMPLETE 56.02 system architecture — inspired by Yi-Chia Chen & Simon Frieder's 'No Silver Bullets' diagrams — showing ALL 105 named innovations (80 shipped + 25 tested & rejected) across Harness (A), Compression & VRAM (B), Custom SGLang Kernels (C1–C4), and our Quality/Eval/RL Rejection Gate (D). Every single chip is interactive: hover your mouse over ANY chip to inspect its exact percentage gain, before→after measurement, and precision tag (green dot = exact, blue = lossy, gold = harness, coral = rejected). Use the filter pills to spotlight just Exact lossless wins, Lossy speedups, Harness features, or the 25 Rejected experiments.">
       <div class="slide-inner">
-        <div class="slide-head" style="margin-bottom: clamp(6px, 1vh, 10px);">
-          <div class="kicker"><span class="dot"></span>Full Solution · End-to-End Architecture</div>
-          <h2 class="slide-title">The full 56.02 stack: every innovation &amp; its measured gain</h2>
-          <p class="slide-sub">Hover any module (or click to pin) to inspect its percentage gain, mechanism, and precision tag — 69 shipped of 191 tested.</p>
+        <div class="slide-head" style="margin-bottom: clamp(5px, 0.8vh, 8px);">
+          <div style="display:flex; align-items:flex-end; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+            <div>
+              <div class="kicker"><span class="dot"></span>Full Solution · Complete Architecture Map</div>
+              <h2 class="slide-title" style="margin-bottom:2px;">Every innovation in the 56.02 stack — all 105 mapped &amp; measured</h2>
+              <p class="slide-sub">Hover any chip (or click to pin) to inspect its exact % gain and mechanism. Dots: <b style="color:#166534;">● exact</b> · <b style="color:#1d4ed8;">● lossy</b> · <b style="color:#8a6b1e;">● harness</b> · <b style="color:#b43b15;">● rejected</b>.</p>
+            </div>
+            <div class="seg-toggle" id="archFilter" style="margin-bottom:2px;">
+              <button type="button" class="seg-btn active" data-arch-filter="all">All (105)</button>
+              <button type="button" class="seg-btn" data-arch-filter="shipped">Shipped (80)</button>
+              <button type="button" class="seg-btn" data-arch-filter="exact">Exact</button>
+              <button type="button" class="seg-btn" data-arch-filter="lossy">Lossy</button>
+              <button type="button" class="seg-btn" data-arch-filter="harness">Harness</button>
+              <button type="button" class="seg-btn" data-arch-filter="rejected">Rejected (25)</button>
+            </div>
+          </div>
         </div>
 
-        <div class="slide-body" style="gap: 8px;">
-          <div class="arch-card">
+        <div class="slide-body" style="gap: 6px;">
+          <div class="arch-card" style="padding: 6px 8px 4px;">
             <div class="svg-wrap" id="chartFullSolution"></div>
           </div>
 
           <div class="arch-inspector" id="archInspector" aria-live="polite">
-            <span class="ai-badge" id="aiBadge">OVERVIEW</span>
-            <span class="ai-title" id="aiTitle">Hover any block above to inspect its measured gain</span>
-            <span class="ai-gain" id="aiGain">3.6× SGLang · 7.3× vLLM</span>
-            <span class="ai-desc" id="aiDesc">2,150 tok/s whole-run · 465 ms/1k tok (−72%) · 32 concurrent decode lanes (34 admitted) · 56.02 Public LB</span>
-            <span class="ai-tag" id="aiTag">69 / 191 shipped</span>
+            <span class="ai-badge" id="aiBadge">ALL 105</span>
+            <span class="ai-title" id="aiTitle">Hover any of the 105 chips above to inspect its exact % gain</span>
+            <span class="ai-gain" id="aiGain">9.0× vs 240/s · 3.6× SGLang</span>
+            <span class="ai-desc" id="aiDesc">80 shipped innovations + 25 tested &amp; rejected across Harness, VRAM, Dense/MoE/Attn/MTP/Prefill kernels, and RL — 56.02 Public LB</span>
+            <span class="ai-tag" id="aiTag">191 speed ideas tested</span>
           </div>
         </div>
       </div>

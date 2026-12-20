@@ -1039,13 +1039,13 @@
       <span class="rp-ctx" id="rpCtx"></span>
     </div>
     <div class="rp-voice-bar">
-      <button type="button" class="rp-mic-btn" id="rpMicBtn" title="Start/stop voice feedback">
+      <button type="button" class="rp-mic-btn" id="rpMicBtn" title="Optional browser speech-to-text (off by default so it doesn't conflict with Wispr Flow)">
         <span class="mic-dot"></span>
-        <span id="rpMicLabel">Start Voice</span>
+        <span id="rpMicLabel">Browser Mic</span>
       </button>
-      <span class="rp-voice-status" id="rpVoiceStatus">Middle-click starts voice automatically</span>
-      <label class="rp-auto-mic" title="Automatically start microphone when middle-clicking a slide">
-        <input type="checkbox" id="rpAutoMic" checked> Auto
+      <span class="rp-voice-status" id="rpVoiceStatus">Ready — dictate with Wispr Flow or type</span>
+      <label class="rp-auto-mic" title="Auto-start browser mic on open (keep unchecked if using Wispr Flow)">
+        <input type="checkbox" id="rpAutoMic"> Auto
       </label>
     </div>
     <textarea class="rp-input" id="rpInput" rows="3" placeholder="Speak your feedback or type here… (Enter to save, Shift+Enter for newline, Esc to cancel)"></textarea>
@@ -1062,7 +1062,7 @@
     <div class="rd-head">
       <div>
         <div class="rd-title">Slide Review Notes <span class="rd-count" id="rdCount">0</span></div>
-        <div class="rd-hint">Middle-click anywhere on a slide to drop a pin</div>
+        <div class="rd-hint">Alt+Click (or toggle Pin Mode <code>P</code> + Left-Click) → dictate with Wispr Flow</div>
       </div>
       <button type="button" class="hud-btn" id="rdClose" title="Close review panel">✕</button>
     </div>
@@ -1099,7 +1099,8 @@
       <span class="hud-section" id="hudSection">Introduction</span>
     </div>
     <div class="hud-controls">
-      <button type="button" class="hud-btn" id="btnReview" title="Middle-click any slide to comment · Toggle review drawer (C)">Review <span class="hud-badge" id="reviewCountBadge" style="display:none;">0</span> <code>C</code></button>
+      <button type="button" class="hud-btn" id="btnPinMode" title="Pin Mode (P): left-click anywhere on a slide to drop a feedback pin, then dictate with Wispr Flow">Pin <code>P</code></button>
+      <button type="button" class="hud-btn" id="btnReview" title="Alt+Click any slide to comment · Toggle review drawer (C)">Review <span class="hud-badge" id="reviewCountBadge" style="display:none;">0</span> <code>C</code></button>
       <button type="button" class="hud-btn" id="btnNotes" title="Toggle speaker notes (N)">Notes <code>N</code></button>
       <button type="button" class="hud-btn" id="btnOverview" title="Slide overview (G)">Slides <code>G</code></button>
       <button type="button" class="hud-btn" id="btnFullscreen" title="Fullscreen (F)">Full <code>F</code></button>

@@ -1779,6 +1779,21 @@ code {
   font: 700 10px/1 var(--mono);
   margin-left: 2px;
 }
+#btnPinMode.active {
+  background: #d95d1e;
+  color: #ffffff;
+  border-color: #d95d1e;
+}
+#btnPinMode.active code {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+body.pin-mode .deck {
+  cursor: crosshair;
+}
+body.pin-mode .deck * {
+  cursor: crosshair !important;
+}
 
 .review-pins-layer {
   position: fixed;

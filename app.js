@@ -2390,7 +2390,7 @@ json.dumps({
      ------------------------------------------------------------------------ */
   const REVIEW_STORAGE_KEY = "arc3_slide_reviews_v1";
   const REVIEW_PINS_KEY = "arc3_slide_reviews_pins_v1";
-  const REVIEW_AUTOMIC_KEY = "arc3_slide_reviews_automic_v1";
+  const REVIEW_AUTOMIC_KEY = "arc3_slide_reviews_automic_v2";
   const pinsLayer = document.getElementById("reviewPinsLayer");
   const reviewPopover = document.getElementById("reviewPopover");
   const rpMeta = document.getElementById("rpMeta");
@@ -2404,6 +2404,7 @@ json.dumps({
   const rpCancel = document.getElementById("rpCancel");
   const rpDelete = document.getElementById("rpDelete");
   const reviewDrawer = document.getElementById("reviewDrawer");
+  const btnPinMode = document.getElementById("btnPinMode");
   const btnReview = document.getElementById("btnReview");
   const reviewCountBadge = document.getElementById("reviewCountBadge");
   const rdCount = document.getElementById("rdCount");
@@ -2416,9 +2417,17 @@ json.dumps({
 
   let reviewNotes = [];
   let pinsVisible = true;
-  let autoMicEnabled = true;
+  let pinMode = false;
+  let autoMicEnabled = false;
   let draftReview = null;
   let clearArmed = false;
+
+  function togglePinMode(force) {
+    pinMode = force !== undefined ? force : !pinMode;
+    document.body.classList.toggle("pin-mode", pinMode);
+    btnPinMode?.classList.toggle("active", pinMode);
+  }
+  btnPinMode?.addEventListener("click", () => togglePinMode());
 
   // Web Speech API voice dictation controller
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition || null;
@@ -2430,12 +2439,12 @@ json.dumps({
   function setVoiceUI(recording, statusText = "") {
     isRecordingVoice = recording;
     if (rpMicBtn) rpMicBtn.classList.toggle("recording", recording);
-    if (rpMicLabel) rpMicLabel.textContent = recording ? "Stop Voice" : "Start Voice";
+    if (rpMicLabel) rpMicLabel.textContent = recording ? "Stop Mic" : "Browser Mic";
     if (rpVoiceStatus) {
       rpVoiceStatus.classList.toggle("live", recording);
       if (statusText) rpVoiceStatus.textContent = statusText;
       else if (recording) rpVoiceStatus.textContent = "Listening… speak now";
-      else rpVoiceStatus.textContent = SpeechRec ? "Click Start Voice or type feedback" : "Browser Speech API unavailable — type or use OS voice";
+      else rpVoiceStatus.textContent = "Ready — dictate with Wispr Flow or type";
     }
   }
 
@@ -2514,7 +2523,7 @@ json.dumps({
     const savedVis = localStorage.getItem(REVIEW_PINS_KEY);
     if (savedVis === "0") pinsVisible = false;
     const savedAutoMic = localStorage.getItem(REVIEW_AUTOMIC_KEY);
-    if (savedAutoMic === "0") autoMicEnabled = false;
+    if (savedAutoMic === "1") autoMicEnabled = true;
     if (rpAutoMic) rpAutoMic.checked = autoMicEnabled;
   } catch (_) {}
 
@@ -2755,35 +2764,55 @@ json.dumps({
     document.body.removeChild(ta);
   }
 
-  // Intercept middle mouse click (button === 1) anywhere on a slide
-  function handleMiddleClick(e) {
-    if (e.button !== 1) return;
-    if (e.target.closest(".hud, .overview-modal, .review-drawer, .review-popover, .notes-drawer, a")) return;
+  function dropPinAtEvent(e) {
+    if (draftReview && rpInput && rpInput.value.trim()) {
+      saveDraftReview();
+    }
+    const usableH = Math.max(1, window.innerHeight - 52);
+    const xPct = Math.max(2, Math.min(98, Math.round((e.clientX / window.innerWidth) * 100)));
+    const yPct = Math.max(2, Math.min(96, Math.round((e.clientY / usableH) * 100)));
+    const context = extractTargetContext(e.target);
+    openReviewPopover({
+      slideIdx: current,
+      xPct,
+      yPct,
+      context,
+      clientX: e.clientX,
+      clientY: e.clientY,
+      autoStartVoice: true
+    });
+  }
+
+  // Trigger pin drop via:
+  // 1) Alt + Left-Click anywhere on a slide (always works alongside Wispr Flow!)
+  // 2) Regular Left-Click while Pin Mode (P) is active
+  // 3) Middle-Click (only if the popover is NOT already open, so middle-clicking for Wispr Flow never steals focus!)
+  function handlePinTrigger(e) {
+    const ignored = e.target.closest(".hud, .overview-modal, .review-drawer, .review-popover, .notes-drawer, .review-pin");
+    if (ignored) return;
+
+    const isAltLeft = e.button === 0 && e.altKey;
+    const isPinModeLeft = e.button === 0 && pinMode;
+    const isMiddle = e.button === 1 && !reviewPopover?.classList.contains("open");
+
+    if (!isAltLeft && !isPinModeLeft && !isMiddle) return;
+    if (isMiddle && e.target.closest("a")) return;
+
     e.preventDefault();
     e.stopPropagation();
 
     if (e.type === "mousedown") {
-      // If a note is already open with spoken/typed content, auto-save it before starting the next pin!
-      if (draftReview && rpInput && rpInput.value.trim()) {
-        saveDraftReview();
-      }
-      const usableH = Math.max(1, window.innerHeight - 52);
-      const xPct = Math.max(2, Math.min(98, Math.round((e.clientX / window.innerWidth) * 100)));
-      const yPct = Math.max(2, Math.min(96, Math.round((e.clientY / usableH) * 100)));
-      const context = extractTargetContext(e.target);
-      openReviewPopover({
-        slideIdx: current,
-        xPct,
-        yPct,
-        context,
-        clientX: e.clientX,
-        clientY: e.clientY,
-        autoStartVoice: true
-      });
+      dropPinAtEvent(e);
     }
   }
-  document.addEventListener("mousedown", handleMiddleClick, true);
-  document.addEventListener("auxclick", handleMiddleClick, true);
+  document.addEventListener("mousedown", handlePinTrigger, true);
+  document.addEventListener("auxclick", handlePinTrigger, true);
+  document.addEventListener("click", (e) => {
+    if ((e.altKey || pinMode) && !e.target.closest(".hud, .overview-modal, .review-drawer, .review-popover, .notes-drawer, .review-pin")) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, true);
 
   rpSave?.addEventListener("click", saveDraftReview);
   rpCancel?.addEventListener("click", closeReviewPopover);
@@ -2853,6 +2882,7 @@ json.dumps({
 
     if (e.key === "Escape") {
       if (reviewPopover?.classList.contains("open")) { closeReviewPopover(); return; }
+      if (pinMode) { togglePinMode(false); return; }
       if (reviewDrawer?.classList.contains("open")) { toggleReviewDrawer(false); return; }
       if (overviewModal.classList.contains("open")) { toggleOverview(false); return; }
       if (notesDrawer.classList.contains("open")) { toggleNotes(false); return; }
@@ -2878,6 +2908,8 @@ json.dumps({
       e.preventDefault(); goTo(0);
     } else if (e.key === "End") {
       e.preventDefault(); goTo(total - 1);
+    } else if (e.key === "p" || e.key === "P") {
+      togglePinMode();
     } else if (e.key === "c" || e.key === "C") {
       toggleReviewDrawer();
     } else if (e.key === "n" || e.key === "N") {

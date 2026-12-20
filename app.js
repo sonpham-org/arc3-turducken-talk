@@ -2366,6 +2366,8 @@ json.dumps({
     }
     overviewGrid.querySelectorAll(".ov-item").forEach((item, i) => item.classList.toggle("current", i === current));
     hideTip();
+    if (typeof renderReviewPins === "function") renderReviewPins();
+    if (typeof closeReviewPopover === "function") closeReviewPopover();
   }
 
   function toggleNotes(force) {
@@ -2383,6 +2385,459 @@ json.dumps({
     else document.exitFullscreen?.().catch(() => {});
   }
 
+  /* ------------------------------------------------------------------------
+     Middle-Click Slide Review & Annotation Tool
+     ------------------------------------------------------------------------ */
+  const REVIEW_STORAGE_KEY = "arc3_slide_reviews_v1";
+  const REVIEW_PINS_KEY = "arc3_slide_reviews_pins_v1";
+  const REVIEW_AUTOMIC_KEY = "arc3_slide_reviews_automic_v1";
+  const pinsLayer = document.getElementById("reviewPinsLayer");
+  const reviewPopover = document.getElementById("reviewPopover");
+  const rpMeta = document.getElementById("rpMeta");
+  const rpCtx = document.getElementById("rpCtx");
+  const rpMicBtn = document.getElementById("rpMicBtn");
+  const rpMicLabel = document.getElementById("rpMicLabel");
+  const rpVoiceStatus = document.getElementById("rpVoiceStatus");
+  const rpAutoMic = document.getElementById("rpAutoMic");
+  const rpInput = document.getElementById("rpInput");
+  const rpSave = document.getElementById("rpSave");
+  const rpCancel = document.getElementById("rpCancel");
+  const rpDelete = document.getElementById("rpDelete");
+  const reviewDrawer = document.getElementById("reviewDrawer");
+  const btnReview = document.getElementById("btnReview");
+  const reviewCountBadge = document.getElementById("reviewCountBadge");
+  const rdCount = document.getElementById("rdCount");
+  const rdClose = document.getElementById("rdClose");
+  const rdCopyAll = document.getElementById("rdCopyAll");
+  const rdAddHere = document.getElementById("rdAddHere");
+  const rdTogglePins = document.getElementById("rdTogglePins");
+  const rdClearAll = document.getElementById("rdClearAll");
+  const rdList = document.getElementById("rdList");
+
+  let reviewNotes = [];
+  let pinsVisible = true;
+  let autoMicEnabled = true;
+  let draftReview = null;
+  let clearArmed = false;
+
+  // Web Speech API voice dictation controller
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+  let recognition = null;
+  let isRecordingVoice = false;
+  let voiceBaseText = "";
+  let voiceFinalText = "";
+
+  function setVoiceUI(recording, statusText = "") {
+    isRecordingVoice = recording;
+    if (rpMicBtn) rpMicBtn.classList.toggle("recording", recording);
+    if (rpMicLabel) rpMicLabel.textContent = recording ? "Stop Voice" : "Start Voice";
+    if (rpVoiceStatus) {
+      rpVoiceStatus.classList.toggle("live", recording);
+      if (statusText) rpVoiceStatus.textContent = statusText;
+      else if (recording) rpVoiceStatus.textContent = "Listening… speak now";
+      else rpVoiceStatus.textContent = SpeechRec ? "Click Start Voice or type feedback" : "Browser Speech API unavailable — type or use OS voice";
+    }
+  }
+
+  function stopVoiceDictation() {
+    if (recognition) {
+      try { recognition.onresult = null; recognition.onerror = null; recognition.onend = null; recognition.stop(); } catch (_) {}
+      recognition = null;
+    }
+    if (isRecordingVoice) setVoiceUI(false, "Voice paused — press Enter to save");
+  }
+
+  function startVoiceDictation() {
+    if (!SpeechRec) {
+      setVoiceUI(false, "Browser Speech API unavailable — use OS voice or type");
+      return;
+    }
+    if (isRecordingVoice) {
+      stopVoiceDictation();
+      return;
+    }
+    stopVoiceDictation();
+    const rec = new SpeechRec();
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.lang = "en-US";
+    voiceBaseText = rpInput ? rpInput.value.trim() : "";
+    voiceFinalText = "";
+
+    rec.onstart = () => setVoiceUI(true, "Listening… speak your feedback");
+    rec.onresult = (event) => {
+      let interim = "";
+      let finals = "";
+      for (let i = 0; i < event.results.length; i++) {
+        const res = event.results[i];
+        const t = res[0]?.transcript || "";
+        if (res.isFinal) finals += t;
+        else interim += t;
+      }
+      voiceFinalText = finals.trim();
+      const combined = [voiceBaseText, voiceFinalText, interim.trim()].filter(Boolean).join(" ").replace(/\s+/g, " ");
+      if (rpInput) {
+        rpInput.value = combined;
+        rpInput.scrollTop = rpInput.scrollHeight;
+      }
+    };
+    rec.onerror = (ev) => {
+      const code = ev.error || "error";
+      recognition = null;
+      if (code === "not-allowed" || code === "service-not-allowed") {
+        setVoiceUI(false, "Mic permission blocked — allow mic or type here");
+      } else if (code === "no-speech") {
+        setVoiceUI(false, "No speech detected — click Start Voice to retry");
+      } else if (code === "network") {
+        setVoiceUI(false, "Speech service offline — use OS voice or type");
+      } else {
+        setVoiceUI(false, `Voice stopped (${code}) — type or retry`);
+      }
+    };
+    rec.onend = () => {
+      recognition = null;
+      if (isRecordingVoice) setVoiceUI(false, "Voice finished — press Enter to save");
+    };
+
+    recognition = rec;
+    try {
+      rec.start();
+    } catch (_) {
+      recognition = null;
+      setVoiceUI(false, "Could not start mic — click Start Voice to retry");
+    }
+  }
+
+  try {
+    const saved = JSON.parse(localStorage.getItem(REVIEW_STORAGE_KEY) || "[]");
+    if (Array.isArray(saved)) reviewNotes = saved;
+    const savedVis = localStorage.getItem(REVIEW_PINS_KEY);
+    if (savedVis === "0") pinsVisible = false;
+    const savedAutoMic = localStorage.getItem(REVIEW_AUTOMIC_KEY);
+    if (savedAutoMic === "0") autoMicEnabled = false;
+    if (rpAutoMic) rpAutoMic.checked = autoMicEnabled;
+  } catch (_) {}
+
+  rpAutoMic?.addEventListener("change", () => {
+    autoMicEnabled = !!rpAutoMic.checked;
+    try { localStorage.setItem(REVIEW_AUTOMIC_KEY, autoMicEnabled ? "1" : "0"); } catch (_) {}
+  });
+  rpMicBtn?.addEventListener("click", () => startVoiceDictation());
+
+  function persistReviews() {
+    try {
+      localStorage.setItem(REVIEW_STORAGE_KEY, JSON.stringify(reviewNotes));
+      localStorage.setItem(REVIEW_PINS_KEY, pinsVisible ? "1" : "0");
+    } catch (_) {}
+  }
+
+  function extractTargetContext(target) {
+    if (!target || !(target instanceof Element)) return "";
+    // SVG architecture node or chart card
+    const archNode = target.closest(".arch-node");
+    if (archNode) {
+      const t = archNode.querySelector("text");
+      if (t && t.textContent) return t.textContent.trim().slice(0, 44);
+    }
+    const tableRow = target.closest("tr");
+    if (tableRow) {
+      const td = tableRow.querySelector("td, th");
+      if (td && td.textContent) return td.textContent.trim().replace(/\s+/g, " ").slice(0, 44);
+    }
+    const direct = target.closest("h1, h2, h3, button, .metric, .card, .chart-card, .p-block, .closing-stat, .game-tile");
+    if (direct) {
+      const hdr = direct.querySelector(".card-label, .chart-title, .m-k, .pb-hdr, h1, h2, h3") || direct;
+      const txt = (hdr.textContent || "").trim().replace(/\s+/g, " ");
+      if (txt) return txt.slice(0, 44);
+    }
+    const raw = (target.textContent || "").trim().replace(/\s+/g, " ");
+    return raw.slice(0, 40);
+  }
+
+  function toggleReviewDrawer(force) {
+    if (!reviewDrawer) return;
+    const open = force !== undefined ? force : !reviewDrawer.classList.contains("open");
+    reviewDrawer.classList.toggle("open", open);
+    btnReview?.classList.toggle("active", open);
+    if (open) renderReviewDrawer();
+  }
+
+  function closeReviewPopover() {
+    stopVoiceDictation();
+    if (!reviewPopover) return;
+    reviewPopover.classList.remove("open");
+    draftReview = null;
+  }
+
+  function openReviewPopover({ id = null, slideIdx, xPct, yPct, context = "", text = "", clientX, clientY, autoStartVoice = false }) {
+    if (!reviewPopover) return;
+    stopVoiceDictation();
+    draftReview = { id, slideIdx, xPct, yPct, context };
+    rpMeta.textContent = `Slide ${slideIdx + 1}`;
+    rpCtx.textContent = context ? `· ${context}` : `· (${xPct}%, ${yPct}%)`;
+    rpCtx.title = context || "";
+    rpInput.value = text;
+    rpDelete.style.display = id ? "inline-flex" : "none";
+    rpSave.textContent = id ? "Update" : "Save";
+    setVoiceUI(false);
+
+    reviewPopover.classList.add("open");
+    const popW = Math.min(340, window.innerWidth - 24);
+    const popH = reviewPopover.offsetHeight || 195;
+    let left = (clientX ?? (window.innerWidth * xPct / 100)) + 14;
+    let top = (clientY ?? ((window.innerHeight - 52) * yPct / 100)) + 14;
+    if (left + popW > window.innerWidth - 12) left = Math.max(12, left - popW - 28);
+    if (top + popH > window.innerHeight - 66) top = Math.max(12, top - popH - 28);
+    reviewPopover.style.left = `${Math.round(left)}px`;
+    reviewPopover.style.top = `${Math.round(top)}px`;
+
+    setTimeout(() => { rpInput.focus(); rpInput.setSelectionRange(rpInput.value.length, rpInput.value.length); }, 10);
+    if (autoStartVoice && autoMicEnabled && SpeechRec) {
+      startVoiceDictation();
+    }
+  }
+
+  function saveDraftReview() {
+    stopVoiceDictation();
+    if (!draftReview) return;
+    const text = rpInput.value.trim();
+    if (!text) {
+      if (draftReview.id) deleteReviewNote(draftReview.id);
+      closeReviewPopover();
+      return;
+    }
+    if (draftReview.id) {
+      const existing = reviewNotes.find((n) => n.id === draftReview.id);
+      if (existing) existing.text = text;
+    } else {
+      reviewNotes.push({
+        id: `rv_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        slideIdx: draftReview.slideIdx,
+        xPct: draftReview.xPct,
+        yPct: draftReview.yPct,
+        context: draftReview.context,
+        text,
+        createdAt: Date.now()
+      });
+    }
+    if (!pinsVisible) pinsVisible = true;
+    persistReviews();
+    closeReviewPopover();
+    renderReviewPins();
+    renderReviewDrawer();
+  }
+
+  function deleteReviewNote(id) {
+    reviewNotes = reviewNotes.filter((n) => n.id !== id);
+    persistReviews();
+    renderReviewPins();
+    renderReviewDrawer();
+  }
+
+  function renderReviewPins(pulseId = null) {
+    if (!pinsLayer) return;
+    pinsLayer.classList.toggle("pins-hidden", !pinsVisible);
+    pinsLayer.innerHTML = "";
+
+    const totalCount = reviewNotes.length;
+    if (reviewCountBadge) {
+      reviewCountBadge.textContent = String(totalCount);
+      reviewCountBadge.style.display = totalCount > 0 ? "inline-flex" : "none";
+    }
+    if (rdCount) rdCount.textContent = String(totalCount);
+    if (rdTogglePins) rdTogglePins.textContent = pinsVisible ? "Hide Pins" : "Show Pins";
+
+    const slideNotes = reviewNotes.filter((n) => n.slideIdx === current);
+    slideNotes.forEach((n, idx) => {
+      const pin = document.createElement("button");
+      pin.type = "button";
+      pin.className = "review-pin" + (n.id === pulseId ? " pulse" : "");
+      pin.style.left = `${n.xPct}%`;
+      pin.style.top = `${n.yPct}%`;
+      pin.textContent = String(idx + 1);
+      pin.title = `Slide ${n.slideIdx + 1} note #${idx + 1}: ${n.text}`;
+      bindTip(pin, `<b>Note #${idx + 1} · Slide ${n.slideIdx + 1}</b><br>${n.text.replace(/</g, "&lt;")}<span class="tt-sub">${n.context ? n.context + " · " : ""}Click pin to edit or delete</span>`);
+      pin.addEventListener("click", (e) => {
+        e.stopPropagation();
+        hideTip();
+        const r = pin.getBoundingClientRect();
+        openReviewPopover({
+          id: n.id,
+          slideIdx: n.slideIdx,
+          xPct: n.xPct,
+          yPct: n.yPct,
+          context: n.context,
+          text: n.text,
+          clientX: r.left + r.width / 2,
+          clientY: r.top + r.height / 2
+        });
+      });
+      pinsLayer.appendChild(pin);
+    });
+  }
+
+  function renderReviewDrawer() {
+    if (!rdList) return;
+    rdList.innerHTML = "";
+    if (!reviewNotes.length) {
+      rdList.innerHTML = `<div class="rd-empty">No review notes yet.<br><br><strong>Middle-click</strong> anywhere on a slide (or click <strong>+ This Slide</strong> above) to drop a comment pin, then click <strong>Copy All for Agent</strong> to send all feedback at once.</div>`;
+      return;
+    }
+
+    const sorted = [...reviewNotes].sort((a, b) => (a.slideIdx - b.slideIdx) || (a.createdAt - b.createdAt));
+    sorted.forEach((n) => {
+      const slideTitle = slides[n.slideIdx]?.dataset.title || `Slide ${n.slideIdx + 1}`;
+      const item = document.createElement("div");
+      item.className = "rd-item" + (n.slideIdx === current ? " on-current" : "");
+      item.innerHTML = `
+        <div class="rd-item-top">
+          <span class="rd-item-slide">Slide ${n.slideIdx + 1} · ${slideTitle}</span>
+          <button type="button" class="rd-item-del" title="Delete note">✕</button>
+        </div>
+        ${n.context ? `<div class="rd-item-ctx">@ ${n.context.replace(/</g, "&lt;")} (${n.xPct}%, ${n.yPct}%)</div>` : `<div class="rd-item-ctx">@ (${n.xPct}%, ${n.yPct}%)</div>`}
+        <div class="rd-item-text"></div>
+      `;
+      item.querySelector(".rd-item-text").textContent = n.text;
+      item.querySelector(".rd-item-del").addEventListener("click", (e) => {
+        e.stopPropagation();
+        deleteReviewNote(n.id);
+      });
+      item.addEventListener("click", () => {
+        goTo(n.slideIdx);
+        if (!pinsVisible) { pinsVisible = true; persistReviews(); }
+        renderReviewPins(n.id);
+      });
+      rdList.appendChild(item);
+    });
+  }
+
+  function formatReviewsMarkdown() {
+    if (!reviewNotes.length) return "";
+    const sorted = [...reviewNotes].sort((a, b) => (a.slideIdx - b.slideIdx) || (a.createdAt - b.createdAt));
+    const lines = ["## Slide Review Notes", ""];
+    sorted.forEach((n) => {
+      const title = slides[n.slideIdx]?.dataset.title || `Slide ${n.slideIdx + 1}`;
+      const loc = n.context ? `[${n.context} · x:${n.xPct}%, y:${n.yPct}%]` : `[x:${n.xPct}%, y:${n.yPct}%]`;
+      lines.push(`- **Slide ${n.slideIdx + 1} (${title})** ${loc}: ${n.text.replace(/\n+/g, " / ")}`);
+    });
+    return lines.join("\n");
+  }
+
+  function copyReviewsToClipboard() {
+    if (!reviewNotes.length) return;
+    const md = formatReviewsMarkdown();
+    const finish = () => {
+      if (!rdCopyAll) return;
+      const orig = rdCopyAll.textContent;
+      rdCopyAll.textContent = `Copied ${reviewNotes.length} note${reviewNotes.length === 1 ? "" : "s"}!`;
+      rdCopyAll.classList.add("copied");
+      setTimeout(() => { rdCopyAll.textContent = orig; rdCopyAll.classList.remove("copied"); }, 1800);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(md).then(finish).catch(() => {
+        fallbackCopy(md);
+        finish();
+      });
+    } else {
+      fallbackCopy(md);
+      finish();
+    }
+  }
+
+  function fallbackCopy(text) {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand("copy"); } catch (_) {}
+    document.body.removeChild(ta);
+  }
+
+  // Intercept middle mouse click (button === 1) anywhere on a slide
+  function handleMiddleClick(e) {
+    if (e.button !== 1) return;
+    if (e.target.closest(".hud, .overview-modal, .review-drawer, .review-popover, .notes-drawer, a")) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    if (e.type === "mousedown") {
+      // If a note is already open with spoken/typed content, auto-save it before starting the next pin!
+      if (draftReview && rpInput && rpInput.value.trim()) {
+        saveDraftReview();
+      }
+      const usableH = Math.max(1, window.innerHeight - 52);
+      const xPct = Math.max(2, Math.min(98, Math.round((e.clientX / window.innerWidth) * 100)));
+      const yPct = Math.max(2, Math.min(96, Math.round((e.clientY / usableH) * 100)));
+      const context = extractTargetContext(e.target);
+      openReviewPopover({
+        slideIdx: current,
+        xPct,
+        yPct,
+        context,
+        clientX: e.clientX,
+        clientY: e.clientY,
+        autoStartVoice: true
+      });
+    }
+  }
+  document.addEventListener("mousedown", handleMiddleClick, true);
+  document.addEventListener("auxclick", handleMiddleClick, true);
+
+  rpSave?.addEventListener("click", saveDraftReview);
+  rpCancel?.addEventListener("click", closeReviewPopover);
+  rpDelete?.addEventListener("click", () => {
+    if (draftReview?.id) deleteReviewNote(draftReview.id);
+    closeReviewPopover();
+  });
+  rpInput?.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { e.preventDefault(); closeReviewPopover(); }
+    else if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); saveDraftReview(); }
+  });
+  document.addEventListener("mousedown", (e) => {
+    if (e.button === 0 && reviewPopover?.classList.contains("open")) {
+      if (!e.target.closest(".review-popover") && !e.target.closest(".review-pin")) {
+        closeReviewPopover();
+      }
+    }
+  });
+
+  btnReview?.addEventListener("click", () => toggleReviewDrawer());
+  rdClose?.addEventListener("click", () => toggleReviewDrawer(false));
+  rdCopyAll?.addEventListener("click", copyReviewsToClipboard);
+  rdAddHere?.addEventListener("click", () => {
+    openReviewPopover({
+      slideIdx: current,
+      xPct: 50,
+      yPct: 32,
+      context: slides[current]?.dataset.title || "",
+      clientX: Math.round(window.innerWidth * 0.45),
+      clientY: Math.round(window.innerHeight * 0.28)
+    });
+  });
+  rdTogglePins?.addEventListener("click", () => {
+    pinsVisible = !pinsVisible;
+    persistReviews();
+    renderReviewPins();
+  });
+  rdClearAll?.addEventListener("click", () => {
+    if (!reviewNotes.length) return;
+    if (!clearArmed) {
+      clearArmed = true;
+      rdClearAll.textContent = "Confirm?";
+      setTimeout(() => { clearArmed = false; if (rdClearAll) rdClearAll.textContent = "Clear"; }, 2600);
+      return;
+    }
+    clearArmed = false;
+    rdClearAll.textContent = "Clear";
+    reviewNotes = [];
+    persistReviews();
+    closeReviewPopover();
+    renderReviewPins();
+    renderReviewDrawer();
+  });
+
   btnPrev.addEventListener("click", () => goTo(current - 1));
   btnNext.addEventListener("click", () => goTo(current + 1));
   btnNotes.addEventListener("click", () => toggleNotes());
@@ -2397,6 +2852,8 @@ json.dumps({
     if (tag === "INPUT" || tag === "TEXTAREA") return;
 
     if (e.key === "Escape") {
+      if (reviewPopover?.classList.contains("open")) { closeReviewPopover(); return; }
+      if (reviewDrawer?.classList.contains("open")) { toggleReviewDrawer(false); return; }
       if (overviewModal.classList.contains("open")) { toggleOverview(false); return; }
       if (notesDrawer.classList.contains("open")) { toggleNotes(false); return; }
       return;
@@ -2421,6 +2878,8 @@ json.dumps({
       e.preventDefault(); goTo(0);
     } else if (e.key === "End") {
       e.preventDefault(); goTo(total - 1);
+    } else if (e.key === "c" || e.key === "C") {
+      toggleReviewDrawer();
     } else if (e.key === "n" || e.key === "N") {
       toggleNotes();
     } else if (e.key === "g" || e.key === "G") {

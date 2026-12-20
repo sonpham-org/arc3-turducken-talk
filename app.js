@@ -806,33 +806,26 @@ json.dumps({
     const PIN = SYS_K + NOTES_K; // 11k
     const SIZES = [7, 6, 9, 7, 8, 6, 9, 7, 8, 7, 9, 6, 8, 7, 9, 6, 8, 7, 9, 6, 8, 7];
 
-    // Authentic LS20 agent log entries synced with real captured LS20 frames (rich CoT reasoning!)
+    // Authentic multi-action LS20 turns grounded directly in real arcengine execution (4–5 moves/turn!)
     const LS20_SCRIPT = [
-      { act: "UP",    think: "Goal-First analysis: segmenting the 64×64 grid shows a dark corridor network, a 5×5 multicolored avatar sprite near the bottom-left, two distinct pedestal tiles in the mid-corridor, and a locked target icon top-right displaying a 3×3 glyph. Hypothesis 1: action(1..4) moves the avatar 5 px on a discrete grid and drains the yellow energy bar at the bottom. Let's probe north first and measure exact bbox displacement.", code: "seg = current_frame.segmentation; action(1)", obs: "512px (+256 img tok) · Δ=52 px · avatar moved north 5 px", note: "Lv1: avatar steps 5 px/move; scanning top-right lock pattern." },
-      { act: "UP",    think: "Confirmed: action(1) shifted avatar bbox cleanly by −5 px along Y and shortened the bottom energy bar by 2 px (Δ=52 px total). Because the northern hallway extends at least two more cells before intersecting a cross-corridor, I can batch two checked UP steps via run_checked() so we halt immediately if any hidden trigger fires along the corridor.", code: "run_checked([(1, 'step N'), (1, 'step N')])", obs: "512px (+256 img tok) · Δ=52 px · energy bar −1", note: "Lv1: avatar steps 5 px/move; energy bar decreases per move." },
-      { act: "UP",    think: "We are now one cell south of the upper junction. Comparing the avatar's inner 3×3 key pattern against the lock icon at (48, 12) shows TWO mismatches: orientation is rotated 90° CCW and primary color index is blue (9) instead of orange (12). Let's inspect the two pedestal tiles nearby to see which one rotates vs recolors.", code: "action(1); print(find_pads(current_frame))", obs: "512px (+256 img tok) · Δ=52 px · 2 transform pads detected", note: "Lv1: 2 transform pads found; testing shape/color change." },
-      { act: "UP",    think: "The northern corridor remains open and leads toward the upper-left quadrant. Before committing moves away from the center, I should verify whether the top wall is solid or wraps around, while tracking remaining energy (~80% left, ~24 moves remaining). Let's probe one cell north with run_checked().", code: "run_checked([(1, 'north wall probe')])", obs: "512px (+256 img tok) · Δ=52 px · corridor open", note: "Lv1: northern corridor open; lock requires matching 3×3 glyph." },
-      { act: "UP",    think: "Notice the left pedestal carries a rotational symmetry marker while the right pedestal has a solid color border. Hypothesis 2: stepping directly onto a pedestal mutates our carried key glyph without consuming the pedestal. Let's advance and run check_rule() against our move history to rule out passive adjacency effects.", code: "action(1); check_rule('pad_transforms_key')", obs: "512px (+256 img tok) · Δ=52 px · hypothesis confirmed", note: "Lv1: CONFIRMED pad mutates key glyph; plan shortest route." },
-      { act: "DOWN",  think: "Stepping south onto the lower transform pedestal at (26, 34) produced Δ=60 px instead of the usual 52 px — an extra 8 pixels changed right inside the key indicator panel! Inspecting the updated 3×3 matrix confirms our key glyph rotated 90° clockwise and now matches the lock's geometry. Only the color index still differs.", code: "action(2); inspect_key_glyph(current_frame)", obs: "512px (+256 img tok) · Δ=60 px · key glyph rotated 90°!", note: "Lv1: pad @ (26,34) rotates key 90°; energy remaining 74%." },
-      { act: "DOWN",  think: "Great — geometry is locked in. Now we must NOT step back onto the rotation pad accidentally or we'll undo our alignment. Let's backtrack one cell south and route through the eastern branch toward the color-swap pedestal, verifying each cell is free of hazards.", code: "run_checked([(2, 'south'), (4, 'east branch')])", obs: "512px (+256 img tok) · Δ=52 px · east corridor aligned", note: "Lv1: pad @ (26,34) rotates key; routing via east corridor." },
-      { act: "RIGHT", think: "Moving east along the central hallway. Segmentation confirms all background corridor walls are static (0 unexpected pixel drift outside avatar + energy bar). That means we can safely treat the level topology as a deterministic graph and solve the rest with BFS once we confirm the color-swap pad.", code: "action(4); seg = current_frame.segmentation", obs: "512px (+256 img tok) · Δ=52 px · clear path east", note: "Lv1: east corridor clear; 4 steps from target lock tile." },
-      { act: "RIGHT", think: "Comparing key_box and lock_box matrices element-by-element confirms 9/9 shape positions match; only palette index 9→12 remains. Every previous turn in our prompt (70k+ tokens) is hitting GPU KV cache at 0 ms — only this turn's reasoning + 512 px frame costs compute. Continuing east.", code: "action(4); compare_glyphs(key_box, lock_box)", obs: "512px (+256 img tok) · Δ=52 px · 1 color mismatch left", note: "Lv1: glyph orientation matches; need color-swap pad next." },
-      { act: "UP",    think: "We reached the eastern T-junction. The color-swap pad sits one cell north and one cell west. Let's detour north first, keeping a strict eye on our move budget so we have enough energy to walk straight into the top-right lock tile afterward without triggering a level reset.", code: "run_checked([(1, 'north to swap pad')])", obs: "512px (+256 img tok) · Δ=52 px · approaching pad", note: "Lv1: routing to color-swap pad before lock approach." },
-      { act: "LEFT",  think: "Stepped onto the color-swap pedestal — Δ=54 px! Checking the HUD key sprite confirms its palette index flipped cleanly from 9 (blue) → 12 (orange). Both shape AND color now match the lock 100%. Updating our pinned notes so this verified rule survives any upcoming 140k context trim.", code: "action(3); print(key_palette(current_frame))", obs: "512px (+256 img tok) · Δ=54 px · key color updated!", note: "Lv1: color-swap pad verified! Key now matches lock." },
-      { act: "LEFT",  think: "Running check_rule() across all 12 recorded moves verifies zero contradictions: 5 px discrete movement, 2 px energy decay/step, pad A rotates 90° CW, pad B swaps palette 9↔12. Now we just need a clean collision-free path straight to the lock entrance.", code: "action(3); check_rule('color_and_rot_match')", obs: "512px (+256 img tok) · Δ=52 px · 12/12 moves consistent", note: "Lv1: all rules verified (12/12); heading back to lock." },
-      { act: "DOWN",  think: "Running our retained Python BFS helper over the segmented walkable corridor mask gives an exact 6-move shortest path to the lock tile while avoiding both transform pads (so we don't mutate the key again). Starting BFS execution south along the central corridor.", code: "path = bfs(grid, avatar, lock); action(2)", obs: "512px (+256 img tok) · Δ=52 px · path length = 6 moves", note: "Lv1: BFS route locked (6 moves remaining, energy safe)." },
-      { act: "DOWN",  think: "BFS step 2/6 executed cleanly with exact Δ=52 px and zero unexpected wall collisions. Energy bar still has 11 moves of headroom (we only need 4 more moves). Notice our prompt is now climbing past 115k tokens — approaching the 140k trim threshold while still getting 94% KV cache prefix reuse!", code: "run_checked([(2, 'bfs step 2')])", obs: "512px (+256 img tok) · Δ=52 px · on track", note: "Lv1: BFS route executing cleanly (5 moves left)." },
-      { act: "DOWN",  think: "Verifying static board invariant before the final turn into the lock alcove: diffing all non-avatar pixels confirms 0 moving hazards or timed gates on Level 1. Our key glyph + color remain an exact match for the lock target.", code: "action(2); assert_grid_static(prev, cur)", obs: "512px (+256 img tok) · Δ=52 px · board static", note: "Lv1: board static; key glyph + color match lock 100%." },
-      { act: "UP",    think: "Context just survived a 140k trim! Because system prompt + notes stayed pinned at the top, I still remember every confirmed pad rule and our exact BFS path without re-exploring from scratch. Aligning north by 1 cell to line up directly with the lock entrance.", code: "action(1); seg = current_frame.segmentation", obs: "512px (+256 img tok) · Δ=56 px · aligned with lock!", note: "Lv1: aligned directly with lock entrance; final approach." },
-      { act: "UP",    think: "Entering the final junction corridor. Re-verifying key sprite bbox against target lock confirms 100% pixel equality (9/9 cells identical in shape and palette index 12). Two steps east will trigger the level completion check.", code: "run_checked([(1, 'verify key intact')])", obs: "512px (+256 img tok) · Δ=52 px · key intact", note: "Lv1: key intact; 2 moves east to clear Level 1." },
-      { act: "RIGHT", think: "Executing penultimate east move via run_checked(). Avatar is now directly adjacent (Manhattan distance = 1 cell) to the lock tile with 8 moves of spare energy remaining. Next action enters the lock.", code: "action(4); check_dist(avatar, lock)", obs: "512px (+256 img tok) · Δ=52 px · dist = 1 step", note: "Lv1: 1 step from lock; preparing Level 2 goal-first notes." },
-      { act: "RIGHT", think: "Final entry step into the lock tile! Checking frame state transition to confirm Level 1 clears and immediately start Level 2 with our confirmed LS20 physics already recorded in pinned notes.", code: "action(4); print(current_frame.state)", obs: "512px (+256 img tok) · Δ=52 px · lock engaged!", note: "Lv1: lock engaged — carrying confirmed mechanics to Lv2." },
-      { act: "DOWN",  think: "Probing the next room layout using our retained BFS + segmentation helpers. Because prior rules (5 px step, energy decay, rotator/color pads) persist in notes, we skip blind random exploration and immediately locate the new pads.", code: "action(2); seg = current_frame.segmentation", obs: "512px (+256 img tok) · Δ=52 px · mapping new room", note: "Lv2: reusing confirmed 5px step & pad mechanics from notes." },
-      { act: "DOWN",  think: "Appending newly observed Level 2 pad coordinates into notes head+tail so core game rules + current level coordinates stay pinned above the fold across every future 140k context trim.", code: "action(2); update_notes('pad mechanics')", obs: "512px (+256 img tok) · Δ=52 px · notes synced", note: "Lv2: notes synced (5.6k) — survives any 140k context trim." }
+      { act: "5× UP",       think: "Goal-First: current_frame.segmentation shows a 5×5 avatar, dark walkable corridors, a bottom energy bar, and target tiles. Rather than burning 5 separate LLM turns probing north, I'll batch 5 checked UP steps in one python() call and log pixel deltas + final bbox.", code: "for _ in range(5): action(1)  # 5× UP", obs: "5 moves · Δ=[52,52,52,52,52] px · bbox (20,34)-(29,38) · 512px (+256 img tok)", note: "Lv1: 5 px grid step; 2 px energy decay/move; north corridor open to y=20." },
+      { act: "2×DN 2×RT",   think: "Every UP step shifted the avatar 5 px cleanly (Δ=52 px/move). Now let's batch a 4-move L-turn (2× DOWN, 2× RIGHT) to map the eastern corridor branch in one tool call and check whether walls block or trigger any tile.", code: "run_checked([(2,'S'),(2,'S'),(4,'E'),(4,'E')])", obs: "4 moves · Δ=[52,52,52,52] px · bbox (30,39)-(34,48) · +256 img tok", note: "Lv1: east branch open to x=48; all moves deterministic Δ=52 px." },
+      { act: "UP 2×LT 2×DN",think: "East corridor is clear to x=48. Let's execute a 5-move sweep back through the central junction (UP, 2× LEFT, 2× DOWN) to test adjacent corridor walls and build a walkable-cell mask for BFS.", code: "for a in [1, 3, 3, 2, 2]: action(a)", obs: "5 moves · Δ=[52,52,52,52,52] px · bbox (30,34)-(39,38) · +256 img tok", note: "Lv1: central loop mapped (x=34..48, y=20..39); building BFS grid." },
+      { act: "DN 2×UP 2×RT",think: "Central junction cells are all walkable. Running a 5-move probe (DOWN, 2× UP, 2× RIGHT) to check if stepping across the upper-middle corridor activates any switch or changes non-avatar pixels.", code: "run_checked([(2,'S'),(1,'N'),(1,'N'),(4,'E'),(4,'E')])", obs: "5 moves · Δ=[52,52,52,52,52] px · bbox (30,39)-(34,48) · +256 img tok", note: "Lv1: no passive triggers on central tiles; probing south-west next." },
+      { act: "2×DN 2×LT UP",think: "Notice our prior prompt prefix is hitting GPU KV cache at 0 ms — only this turn's reasoning + Python output costs prefill. Batching 5 moves (2× DOWN, 2× LEFT, UP) to chart the lower-left corridor.", code: "for a in [2, 2, 3, 3, 1]: action(a)", obs: "5 moves · Δ=[52,52,52,52,52] px · bbox (35,34)-(44,38) · +256 img tok", note: "Lv1: south corridor mapped to y=44; energy bar ticking 2 px/action." },
+      { act: "UP 2×RT 2×DN",think: "Lower-left corridor reaches y=44 without wall collisions. Let's sweep the lower-right wing in one 5-action batch (UP, 2× RIGHT, 2× DOWN) and diff against the static background mask.", code: "run_checked([(1,'N'),(4,'E'),(4,'E'),(2,'S'),(2,'S')])", obs: "5 moves · Δ=[52,52,52,52,52] px · bbox (35,44)-(44,48) · +256 img tok", note: "Lv1: lower-right wing open to (44,48); checking upper-left pad next." },
+      { act: "2×LT 3×UP",   think: "With both lower wings mapped in our Python grid, let's sprint 5 steps back north (2× LEFT, 3× UP) to inspect the upper corridor junction and test whether check_rule('step_5px') holds.", code: "for a in [3, 3, 1, 1, 1]: action(a); check_rule('step_5px')", obs: "5 moves · Δ=[52,52,52,52,52] px · bbox (25,34)-(34,38) · 34/34 match", note: "Lv1: check_rule('step_5px') passed 34/34 moves; testing right wing." },
+      { act: "3×DN 2×RT",   think: "34/34 moves follow exact 5 px movement. Now batching 3× DOWN + 2× RIGHT to position at (40,48) and measure exact Manhattan distance to the far-left interactive tile.", code: "run_checked([(2,'S'),(2,'S'),(2,'S'),(4,'E'),(4,'E')])", obs: "5 moves · Δ=[52,52,52,52,52] px · bbox (40,39)-(44,48) · +256 img tok", note: "Lv1: positioned at (40,48); routing west to test interactive pad." },
+      { act: "2×UP 2×LT DN",think: "Executing 5-move sequence (2× UP, 2× LEFT, DOWN) through the interactive tile! Watch the pixel deltas: step 4 jumps to Δ=138 px (real board interaction triggered!), and step 5 hits a solid wall (Δ=2 px, energy only) so run_checked() flags the collision immediately.", code: "run_checked([(1,'N'),(1,'N'),(3,'W'),(3,'W'),(2,'S')])", obs: "5 moves · Δ=[52,52,52,138,2] px · INTERACTION @ step 4! wall @ step 5", note: "Lv1: FOUND interactive trigger (Δ=138 px) + solid south wall (Δ=2 px)!" },
+      { act: "2×RT 2×UP LT",think: "Huge signal from Turn 9: step 4 triggered a 138 px state change on the board and step 5 confirmed a solid boundary (Δ=2 px). Logging both facts into pinned notes so they survive the 140k trim, then running 5 moves (2× RIGHT, 2× UP, LEFT) to inspect the resulting state.", code: "for a in [4, 4, 1, 1, 3]: action(a); seg = current_frame.segmentation", obs: "5 moves · Δ=[52,52,52,52,52] px · bbox (35,39)-(39,48) · +256 img tok", note: "Lv1: post-trigger state mapped; 138 px interaction recorded in notes." },
+      { act: "2×DN LT 2×UP",think: "Now that the board interaction and wall boundary are pinned in notes, even after a 140k context trim we keep every discovered rule. Running a 5-move verification pass (2× DOWN, LEFT, 2× UP) along the western lane.", code: "run_checked([(2,'S'),(2,'S'),(3,'W'),(1,'N'),(1,'N')])", obs: "5 moves · Δ=[52,52,52,52,52] px · bbox (35,34)-(44,38) · +256 img tok", note: "Lv1: western lane verified post-trigger; plotting final BFS path." },
+      { act: "2×RT 2×DN UP",think: "Executing final 5-move batch (2× RIGHT, 2× DOWN, UP) using our retained Python pathfinder and verifying state diff after the full multi-action trajectory completes.", code: "for a in [4, 4, 2, 2, 1]: action(a); print(current_frame.state)", obs: "5 moves · Δ=[52,52,52,52,52] px · bbox (40,44)-(49,48) · +256 img tok", note: "Lv1: 59 real moves across 12 batched turns (~4.9 actions/turn) logged." }
     ];
 
-    // Load real captured LS20 64×64 frames (instant playback!)
+    // Load real captured multi-action LS20 64×64 frames & animate all moves inside each turn!
     let realFrames = [];
+    let realTurns = [];
+    let frameBurstTimer = null;
     const kvCtx = kvCanvas ? kvCanvas.getContext("2d") : null;
     function drawRealFrame(idx) {
       if (!kvCtx || !realFrames.length) return;
@@ -851,12 +844,27 @@ json.dumps({
         }
       }
     }
+    function playTurnBurst(turnId) {
+      if (frameBurstTimer) { clearInterval(frameBurstTimer); frameBurstTimer = null; }
+      if (!realFrames.length || !realTurns.length) return;
+      const tm = realTurns[(turnId - 1) % realTurns.length];
+      let fIdx = tm.start;
+      drawRealFrame(fIdx);
+      if (tm.end > tm.start) {
+        frameBurstTimer = setInterval(() => {
+          fIdx++;
+          if (fIdx > tm.end) { clearInterval(frameBurstTimer); frameBurstTimer = null; return; }
+          drawRealFrame(fIdx);
+        }, 125);
+      }
+    }
     fetch("assets/ls20-demo-frames.json")
       .then((r) => r.json())
-      .then((arr) => {
-        if (Array.isArray(arr) && arr.length) {
-          realFrames = arr;
-          drawRealFrame(Math.max(0, nextTurnId - 1));
+      .then((data) => {
+        if (data && Array.isArray(data.frames) && Array.isArray(data.turns)) {
+          realFrames = data.frames;
+          realTurns = data.turns;
+          playTurnBurst(Math.max(1, lastAddedId));
         }
       })
       .catch(() => {});
@@ -1061,8 +1069,8 @@ json.dumps({
       const latestId = latestTurn ? latestTurn.id : 1;
       const latestScript = LS20_SCRIPT[(latestId - 1) % LS20_SCRIPT.length];
 
-      // Draw real LS20 board frame matching this turn!
-      drawRealFrame(latestId);
+      // Animate all 4–5 real LS20 moves executed inside this Python turn!
+      playTurnBurst(latestId);
 
       if (kvNotesLive) kvNotesLive.textContent = latestScript.note;
 

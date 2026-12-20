@@ -1649,8 +1649,8 @@ json.dumps({
     const pts = buildCompoundedTpsSeries(order);
     const shippedEnd = pts.findIndex((p) => p.star); // index 80
 
-    const W = 1140, H = 352;
-    const padL = 64, padR = 28, padT = 26, padB = 72;
+    const W = 1140, H = 374;
+    const padL = 86, padR = 20, padT = 22, padB = 98;
     const plotW = W - padL - padR, plotH = H - padT - padB;
     const maxY = 2650;
     const slotW = plotW / pts.length;
@@ -1739,42 +1739,48 @@ json.dumps({
       }, m.lbl));
     });
 
-    // Clean X-axis labels: evenly spaced (>=7 bars apart) so zero overlap in either mode!
-    const tickIndices = order === "sorted"
-      ? [0, 8, 16, 24, 32, 40, 48, 56, 64, 72, shippedEnd]
-      : [0, 8, 18, 25, 33, 45, 54, 65, 72, shippedEnd];
-
-    tickIndices.forEach((idx) => {
-      const p = pts[idx];
-      if (!p) return;
+    // Every single one of the 84 improvements labeled in ONE single 45°-tilted line!
+    const xLabelEls = [];
+    pts.forEach((p, idx) => {
       const cx = xOf(idx);
-      svg.appendChild(svgEl("line", {
-        x1: cx, y1: yOf(0), x2: cx, y2: yOf(0) + 5, stroke: "#8f969e", "stroke-width": 1
-      }));
-      const shortName = p.name.length > 14 ? p.name.slice(0, 13) + "…" : p.name;
-      const pctStr = idx === 0 ? "base" : `+${(p.pct * 100).toFixed(1)}%`;
-      svg.appendChild(svgEl("text", {
-        x: cx, y: yOf(0) + 17, "text-anchor": "middle",
-        fill: p.star ? "#166534" : idx === 0 ? "#b8461a" : "#14171a",
-        "font-family": "JetBrains Mono, monospace", "font-size": 8.6, "font-weight": 700
-      }, `#${idx}`));
-      svg.appendChild(svgEl("text", {
-        x: cx, y: yOf(0) + 29, "text-anchor": "middle", fill: "#3c434a",
-        "font-family": "JetBrains Mono, monospace", "font-size": 8.2, "font-weight": 600
-      }, shortName));
-      svg.appendChild(svgEl("text", {
-        x: cx, y: yOf(0) + 41, "text-anchor": "middle",
-        fill: p.ghost ? "#767e86" : idx === 0 ? "#b8461a" : "#16803c",
-        "font-family": "JetBrains Mono, monospace", "font-size": 8.1, "font-weight": 700
-      }, pctStr));
+      const baseY = yOf(0) + 7;
+      // Short crisp single-line label (compact name + +% gain)
+      const shortName = p.name
+        .replace(/\s*\([^)]*\)/g, "")
+        .replace(/First Flash-Next/, "First Flash")
+        .replace(/Switch to SGLang/, "SGLang")
+        .replace(/Off-loop SHA-256/, "SHA off-loop")
+        .replace(/Verbatim \\n\\n fix/, "verbatim \\n\\n")
+        .replace(/Lost-history fix/, "lost-hist fix")
+        .replace(/Scorecard keep-alive/, "keep-alive")
+        .replace(/3-exp batch route/, "3-exp route")
+        .replace(/Fresh eyes \+ Temp \.5/, "fresh eyes")
+        .replace(/run_checked \/ rules/, "run_checked")
+        .replace(/Notes \+ head\/tail/, "notes h+t")
+        .replace(/180 Mamba slots/, "180 Mamba")
+        .replace(/94 GB Host PLE/, "94G PLE")
+        .trim();
+      const pctTag = idx === 0 ? "240" : `+${(p.pct * 100).toFixed(1)}%`;
+      const lblText = `${shortName} ${pctTag}`;
+      const lbl = svgEl("text", {
+        x: cx + 2, y: baseY,
+        transform: `rotate(-45 ${cx + 2} ${baseY})`,
+        "text-anchor": "end",
+        fill: p.star ? "#166534" : p.ghost ? "#8b929a" : idx === 0 ? "#b8461a" : "#3a4149",
+        "font-family": "JetBrains Mono, monospace",
+        "font-size": 6.9,
+        "font-weight": (p.star || idx === 0) ? 700 : 500
+      }, lblText);
+      svg.appendChild(lbl);
+      xLabelEls.push(lbl);
     });
 
     svg.appendChild(svgEl("text", {
-      x: padL + plotW / 2, y: H - 6, "text-anchor": "middle", fill: "#697179",
-      "font-family": "Inter, sans-serif", "font-size": 9.8
+      x: padL + plotW / 2, y: H - 4, "text-anchor": "middle", fill: "#697179",
+      "font-family": "Inter, sans-serif", "font-size": 9.4
     }, order === "sorted"
-      ? "Individual Improvements Sorted Smallest → Largest Gain (+0.4% → +35% · anchors log-measured, individual TPS steps estimated)"
-      : "Individual Shipped Improvements (#1 → #80 in Order + #81–#83 Unshipped · anchors log-measured, per-item TPS steps estimated)"));
+      ? "All 80 Shipped Improvements Sorted Smallest → Largest (+% step gain) + 3 Unshipped · anchors log-measured, per-item TPS steps estimated"
+      : "All 80 Shipped Improvements (#1 → #80) + 3 Unshipped · anchors log-measured, per-item TPS steps estimated"));
 
     // Live top-left in-chart Inspector Box (updates cleanly as mouse sweeps across all 84 bars!)
     const hudG = svgEl("g");
@@ -1814,11 +1820,15 @@ json.dumps({
     pts.forEach((p, i) => {
       const cx = xOf(i), cy = yOf(p.tok);
       const hit = svgEl("rect", {
-        x: cx - slotW / 2, y: padT, width: slotW, height: plotH + 46,
+        x: cx - slotW / 2, y: padT, width: slotW, height: plotH + padB - 12,
         fill: "transparent", style: "cursor: crosshair;"
       });
       hit.addEventListener("mouseenter", () => {
         barEls.forEach((b, j) => b.setAttribute("opacity", j === i ? "1" : "0.55"));
+        xLabelEls.forEach((el, j) => {
+          el.setAttribute("opacity", j === i ? "1" : "0.45");
+          el.setAttribute("font-weight", j === i ? "800" : (pts[j].star || j === 0) ? "700" : "500");
+        });
         hoverLine.setAttribute("x1", cx);
         hoverLine.setAttribute("x2", cx);
         hoverLine.setAttribute("visibility", "visible");
@@ -1841,6 +1851,10 @@ json.dumps({
 
     svg.addEventListener("mouseleave", () => {
       barEls.forEach((b) => b.setAttribute("opacity", "1"));
+      xLabelEls.forEach((el, j) => {
+        el.setAttribute("opacity", "1");
+        el.setAttribute("font-weight", (pts[j].star || j === 0) ? "700" : "500");
+      });
       hoverLine.setAttribute("visibility", "hidden");
       hoverDot.setAttribute("visibility", "hidden");
       hudStepTxt.textContent = "SWEEP ACROSS ALL 80 INDIVIDUAL IMPROVEMENTS";

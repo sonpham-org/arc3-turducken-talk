@@ -964,49 +964,46 @@
     <!-- SLIDE 17 · IMPLICATIONS FOR THE REAL WORLD                   -->
     <!-- ============================================================ -->
     <section class="slide" data-section="Implications" data-title="Implications for the Real World" data-time="18:15 – 19:00"
-      data-notes="Stepping back from ARC-AGI-3, what does this engineering experience imply for the real-world AI ecosystem? Three big implications. First: frontier labs are almost certainly running aggressive inference optimizations just like ours — quantization, MoE shortcuts, speculative drafting, KV compression — to serve more tokens and cut cost. When users feel a frontier model got 'nerfed' or suddenly needs way more tokens to finish a task, it is rarely ill-intention: it is the exact speed-vs-quality trade-off we hit ourselves (3-bit, vocab trim, splice), where an optimization silently overshoots on certain hard reasoning tasks. Second: expect task-specific post-training and domain-adapted drafters/correctors. On ARC-3, fine-tuning small drafters and correctors on board inputs lifted throughput cleanly (2.69 → 3.25 tok/pass); in production, adapting models and drafters to recurring enterprise or domain inputs naturally makes them emit tokens much faster. Third: high inference cost is unlikely to persist into the new year. Most consumer-facing workloads don't require max-precision frontier reasoning on every token, and industry scaling reports already show ~2.5× compute growth turning into ~4.5× inference output — a ~2× boost coming purely from inference optimization — a trend that will keep compounding.">
+      data-notes="Stepping back from ARC-AGI-3, what does this engineering experience imply for the real-world AI ecosystem? Four big implications. First: frontier labs are almost certainly running aggressive inference optimizations just like ours — quantization, MoE shortcuts, speculative drafting, KV compression — to serve more tokens and cut cost. When users feel a frontier model got 'nerfed' or suddenly needs way more tokens to finish a task, it is rarely ill-intention: it is the exact speed-vs-quality trade-off we hit ourselves (3-bit, vocab trim, splice). Second: expect task-specific post-training and domain-adapted drafters/correctors. Adapting drafters to recurring structured inputs (like ARC-3 grids, codebases, or enterprise workflows) makes tokens fly out much faster. Third: high inference cost won't hold into the new year — most consumer workloads don't need peak frontier precision on every token, and scaling reports already show ~2.5× compute growth yielding ~4.5× inference output (~2× from inference engineering alone). Fourth: open competitions have become a premier engine for frontier labs to harvest genuinely high-quality reasoning & adversarial data — just as Google uses Kaggle and AI research/safety labs use Gray Swan arenas to crowdsource rare, verified trajectories and failure modes.">
       <div class="slide-inner">
-        <div class="slide-head">
+        <div class="slide-head" style="margin-bottom: clamp(8px, 1.1vh, 13px);">
           <div class="kicker"><span class="dot"></span>Broader Takeaway · Beyond the Competition</div>
           <h2 class="slide-title">Implications for the real world</h2>
-          <p class="slide-sub">What pushing a single GPU to 9.0× throughput reveals about frontier labs, domain post-training, and the coming collapse in inference cost.</p>
+          <p class="slide-sub">What pushing a single GPU to 9.0× throughput reveals about frontier labs, domain speed, inference economics, and competitive data flywheels.</p>
         </div>
 
         <div class="slide-body">
-          <div class="grid-3" style="align-items: stretch;">
+          <div class="grid-2" style="gap: 12px; align-items: stretch;">
             <!-- 1. Frontier Labs & Model "Nerfing" -->
-            <div class="card rw-card">
+            <div class="card rw-card" style="padding: 13px 16px;">
               <div class="rw-num">01 · SERVING VS. QUALITY</div>
               <h3>Why frontier models sometimes feel "nerfed"</h3>
-              <ul class="clean-list" style="margin-top: 8px;">
-                <li><strong>Every frontier lab optimizes inference aggressively</strong> (quantization, routing tweaks, drafting, KV compression) to serve more tokens and cut cost — not out of ill intent.</li>
-                <li><strong>Occasionally the balance overshoots</strong> on specific reasoning-heavy tasks — the exact failure mode we hit with 3-bit MoE, vocab trim, and KV splicing.</li>
-                <li><strong>What users experience:</strong> silent token drift, dropped tool calls, or a model suddenly burning far more tokens to solve the same task — an active frontier we must keep solving.</li>
+              <ul class="clean-list" style="margin-top: 6px; gap: 5px;">
+                <li><strong>Frontier labs aggressively optimize inference</strong> (quantization, routing, drafting, KV compression) to serve more tokens and lower cost — not out of ill intent.</li>
+                <li><strong>Occasionally the balance overshoots</strong> on hard reasoning tasks (just like our 3-bit, vocab-trim, and splice drops), causing silent drift or models burning far more tokens.</li>
               </ul>
             </div>
 
             <!-- 2. Domain Post-Training for Speed -->
-            <div class="card rw-card">
+            <div class="card rw-card" style="padding: 13px 16px;">
               <div class="rw-num">02 · DOMAIN-ADAPTED SPEED</div>
               <h3>Task-specific post-training boosts throughput</h3>
-              <ul class="clean-list" style="margin-top: 8px;">
-                <li><strong>Models &amp; drafters learn recurring input structure:</strong> on ARC-3, adapting drafters/correctors to board inputs lifted speculative yield from <code>2.69 → 3.25 tok/pass</code> (+21%).</li>
-                <li><strong>Easy to generalize outside gaming:</strong> when a stack is repeatedly fed the same domain schemas — IDE diffs, SQL tables, UI DOMs, or enterprise docs — post-training makes tokens fly out faster.</li>
-                <li><strong>Compounds with serving kernels:</strong> higher acceptance amortizes memory-bound weight reads across more accepted tokens per forward pass.</li>
+              <ul class="clean-list" style="margin-top: 6px; gap: 5px;">
+                <li><strong>Models &amp; drafters adapt to recurring inputs:</strong> tuning drafters/correctors on ARC-3 boards lifted speculative yield <code>2.69 → 3.25 tok/pass</code> (+21%).</li>
+                <li><strong>Generalizes to production schemas:</strong> when a stack sees familiar code diffs, SQL, UI DOMs, or enterprise docs, domain adaptation makes tokens fly out much faster.</li>
               </ul>
             </div>
 
             <!-- 3. Falling Inference Costs (2.5x compute -> 4.5x inference) -->
-            <div class="card rw-card">
+            <div class="card rw-card" style="padding: 13px 16px;">
               <div class="rw-num">03 · INFERENCE ECONOMICS</div>
               <h3>High inference cost won't hold into the new year</h3>
-              <ul class="clean-list" style="margin-top: 8px;">
-                <li><strong>Most consumer use cases don't need peak frontier precision</strong> on every token — they can run much cheaper, aggressively optimized stacks.</li>
-                <li><strong>Software is already multiplying hardware:</strong> recent scaling reports show <strong>~2.5×</strong> raw compute growth driving <strong>~4.5×</strong> inference output — a <strong>~2×</strong> jump from inference optimization alone.</li>
+              <ul class="clean-list" style="margin-top: 6px; gap: 5px;">
+                <li><strong>Most consumer workloads don't need peak frontier precision</strong> on every token and can run on much cheaper, heavily optimized stacks.</li>
+                <li><strong>Software multiplies hardware:</strong> scaling reports show <strong>2.5×</strong> raw compute driving <strong>4.5×</strong> inference output — a <strong>~2×</strong> boost from inference optimization alone.</li>
               </ul>
 
-              <div class="rw-bar-box">
-                <div class="rw-bar-title">Reported Scaling Multiplier · Compute vs. Inference</div>
+              <div class="rw-bar-box" style="padding-top: 8px; gap: 5px;">
                 <div class="rw-bar-row">
                   <span class="rw-bar-lbl">Raw Compute</span>
                   <div class="rw-bar-track"><div class="rw-bar-fill base" style="width:55.5%;">2.5× hw</div></div>
@@ -1021,6 +1018,16 @@
                   <span class="rw-bar-val">4.5×</span>
                 </div>
               </div>
+            </div>
+
+            <!-- 4. Competitions as Frontier Data Engines -->
+            <div class="card rw-card" style="padding: 13px 16px;">
+              <div class="rw-num">04 · COMPETITIONS AS DATA ENGINES</div>
+              <h3>Competitions are now a premier source of frontier data</h3>
+              <ul class="clean-list" style="margin-top: 6px; gap: 5px;">
+                <li><strong>High-signal trajectories at scale:</strong> open competitions crowdsource thousands of creative harnesses, verified winning traces, and hard failure modes no internal team can replicate alone.</li>
+                <li><strong>Already happening across the industry:</strong> we see this with <strong>Kaggle for Google</strong> (verified code, reasoning &amp; ARC-AGI solutions) and <strong>Gray Swan for AI research</strong> (adversarial red-teaming &amp; safety benchmarks).</li>
+              </ul>
             </div>
           </div>
         </div>

@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ARC-AGI-3 · Team Turducken — Harness, Memory &amp; Inference Engineering</title>
-  <meta name="description" content="Team Turducken's ARC Prize 2026 (ARC-AGI-3) technical presentation: 25 train to 110 unseen eval games, swapping harness, memory-first optimization, single-GPU inference engineering, RL post-mortem, and token quality.">
+  <title>ARC-AGI-3 — Harness, Memory &amp; Inference Engineering</title>
+  <meta name="description" content="ARC Prize 2026 (ARC-AGI-3) Gold Medal technical presentation: interactive rule discovery, 25 train to 110 unseen eval games, 56.02 harness, memory-first optimization, single-GPU inference engineering, RL post-mortem, and token quality.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bitter:ital,wght@0,500;0,700;1,400&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -20,8 +20,8 @@
     <!-- ============================================================ -->
     <!-- SLIDE 1 · CLEAN TECHNICAL TITLE                              -->
     <!-- ============================================================ -->
-    <section class="slide active" data-section="Introduction" data-title="ARC-AGI-3 · Team Turducken" data-time="0:00 – 0:45"
-      data-notes="Hi everyone — today I'm walking through Team Turducken's submission to ARC Prize 2026 (ARC-AGI-3). We climbed from 7.36 to 56.02 across ~1,950 logged GCP runs, standing 5th out of 4,923 teams when public play closed and finishing 11th overall for a Gold Medal. The story follows a very concrete systems progression: first the problem & raw hardware limits, then the basic swapping harness, then memory optimizations that free VRAM for bigger contexts and more lanes, then single-GPU inference optimizations, and finally why RL and post-56.02 speedups stopped paying off.">
+    <section class="slide active" data-section="Introduction" data-title="ARC-AGI-3: Harness, Memory &amp; Inference" data-time="0:00 – 0:45"
+      data-notes="Hi everyone — today I'm walking through our submission to ARC Prize 2026 (ARC-AGI-3). We climbed from 7.36 to 56.02 across ~1,950 logged GCP runs, standing 5th out of 4,923 teams when public play closed and finishing 11th overall for a Gold Medal. We'll start by reintroducing what ARC-AGI-3 actually is — for both newcomers and returning ARC folks — then walk through the hardware limits, our harness and trimming/swapping mechanics, memory & single-GPU inference optimizations, and finally why RL and post-56.02 speedups stopped paying off.">
       <div class="slide-inner">
         <div class="title-stage">
           <div class="badge-row">
@@ -32,7 +32,7 @@
 
           <div>
             <div class="kicker" style="margin-bottom: 10px;"><span class="dot"></span>ARC Prize 2026 · ARC-AGI-3 Submission</div>
-            <h1 class="hero-title">Team Turducken:<br>Harness, Memory &amp; Inference</h1>
+            <h1 class="hero-title">ARC-AGI-3:<br>Harness, Memory &amp; Inference</h1>
           </div>
 
           <p class="hero-sub">
@@ -63,7 +63,7 @@
           </div>
 
           <div class="hero-author">
-            <div><strong>Son Pham</strong> · Team Turducken (Son Pham, Keith Tyser, Mark Barney, Slow∞Loop, Ronen Dunlea et al.)</div>
+            <div><strong>Son Pham</strong> · with Keith Tyser, Mark Barney, Slow∞Loop, Ronen Dunlea et al.</div>
             <div><code>←</code> <code>→</code> navigate · <code>N</code> notes · <code>G</code> slides · <code>F</code> fullscreen</div>
           </div>
         </div>
@@ -71,7 +71,98 @@
     </section>
 
     <!-- ============================================================ -->
-    <!-- SLIDE 2 · 25 TRAIN (5x5) → 110 EVAL (55 PUBLIC + 55 PRIVATE) -->
+    <!-- SLIDE 2 · WHAT IS ARC-AGI-3? (FOR NEW & RETURNING AUDIENCES) -->
+    <!-- ============================================================ -->
+    <section class="slide" data-section="Introduction" data-title="What Is ARC-AGI-3? Interactive Rule Discovery" data-time="0:45 – 2:00"
+      data-notes="For anyone new to ARC — and as a quick refresher for ARC veterans — what is ARC-AGI actually testing? ARC measures fluid intelligence: how efficiently a system acquires a brand-new skill it has never seen during pretraining. ARC-AGI-1 and 2 were static 2D grid input-to-output puzzles where you were given 3–4 training examples upfront. ARC-AGI-3 takes a huge leap: every task is a brand-new 64×64 interactive pixel game with ZERO written rules, ZERO instructions, and ZERO training examples! Try clicking the D-pad on the left mini-board right now: nobody tells you which square you control, what the yellow block does, or what winning looks like — you have to take exploratory moves, observe pixel diffs, infer the hidden mechanics, and solve it. Now scale that up to 110 unseen games like the four real ones shown below (ls20, ft09, vc33, lp85), each 6 to 10 levels deep, where later levels combine and twist earlier rules.">
+      <div class="slide-inner">
+        <div class="slide-head" style="margin-bottom: clamp(10px, 1.4vh, 16px);">
+          <div class="kicker"><span class="dot"></span>What Is ARC-AGI-3? · Fluid Intelligence Benchmark</div>
+          <h2 class="slide-title">Zero instructions, unknown physics — learn the world by playing</h2>
+          <p class="slide-sub">ARC measures <strong>skill-acquisition efficiency</strong> on novel tasks you cannot memorize from pretraining. ARC-AGI-3 turns that into interactive worlds.</p>
+        </div>
+
+        <div class="slide-body">
+          <div class="grid-2" style="grid-template-columns: 1.08fr 1fr; gap: clamp(14px, 2vw, 24px);">
+            <!-- Left: Interactive zero-rules mini-demo + 4 real official game thumbnails -->
+            <div class="col">
+              <div class="demo-box" style="flex: 1;">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                  <div>
+                    <div class="card-label" style="margin:0;">Interactive Demo · Zero Rules Given</div>
+                    <strong style="font-size:14px;">Click arrows to discover the rules</strong>
+                  </div>
+                  <div style="display:flex; gap:5px;">
+                    <button type="button" class="hud-btn" id="demoRevealBtn">Reveal Rules</button>
+                    <button type="button" class="hud-btn" id="demoResetBtn">Reset</button>
+                  </div>
+                </div>
+
+                <div class="demo-stage">
+                  <div class="arc-mini-grid" id="arcMiniGrid" role="img" aria-label="Interactive 8 by 8 rule-free ARC-style mini puzzle"></div>
+                  <div class="demo-controls">
+                    <div class="dpad" aria-label="Mini game controls">
+                      <span></span>
+                      <button type="button" data-dir="up" aria-label="Move up">↑</button>
+                      <span></span>
+                      <button type="button" data-dir="left" aria-label="Move left">←</button>
+                      <button type="button" data-dir="down" aria-label="Move down">↓</button>
+                      <button type="button" data-dir="right" aria-label="Move right">→</button>
+                    </div>
+                    <div class="demo-status" id="demoStatus">Moves: 0 · No manual given — probe the board to learn what moves &amp; how to win.</div>
+                    <div class="mono" style="font-size:10.8px; color:var(--muted);" id="demoRuleHint">Controls: UP / DOWN / LEFT / RIGHT (real games also include SPACE, MOUSE click &amp; UNDO).</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card muted" style="padding: 10px 12px; gap: 6px;">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <div class="card-label" style="margin:0;">4 Real Official ARC-AGI-3 Games (64×64)</div>
+                  <a class="mono" style="font-size:11px; color:var(--ink); text-decoration:underline;" href="https://arc3.sonpham.net/games" target="_blank" rel="noopener">Play live ↗</a>
+                </div>
+                <div class="real-examples">
+                  <div class="real-ex"><img src="assets/games/ls20.png" alt="ls20"><span>ls20 · spatial</span></div>
+                  <div class="real-ex"><img src="assets/games/ft09.png" alt="ft09"><span>ft09 · logic</span></div>
+                  <div class="real-ex"><img src="assets/games/vc33.png" alt="vc33"><span>vc33 · physics</span></div>
+                  <div class="real-ex"><img src="assets/games/lp85.png" alt="lp85"><span>lp85 · multi-step</span></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right: ARC-1/2 -> ARC-3 Evolution + What Intelligence It Tests -->
+            <div class="col">
+              <div class="card">
+                <div class="card-label">Evolution of the Benchmark</div>
+                <h3>From Static Grids (ARC-1/2) → Active Worlds (ARC-3)</h3>
+                <table class="data-table" style="margin-top: 6px;">
+                  <thead>
+                    <tr><th>Benchmark</th><th>Format</th><th>How you learn the rule</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td><strong>ARC-AGI-1 &amp; 2</strong></td><td>Static 2D grids</td><td>Given 3–4 input→output pairs upfront</td></tr>
+                    <tr><td><strong>ARC-AGI-3</strong></td><td>64×64 pixel games</td><td><strong>Zero examples</strong> — must act &amp; probe live</td></tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="card" style="flex: 1;">
+                <div class="card-label">What Kind of Intelligence It Actually Tests</div>
+                <h3>Four Capabilities Required to Clear Unseen Worlds</h3>
+                <ul class="clean-list" style="margin-top: 8px;">
+                  <li><strong>1. Agency &amp; Exploration:</strong> Identify what you control and what each action does with zero manual or reward shaping.</li>
+                  <li><strong>2. Causal Hypothesis Testing:</strong> Form explicit mechanics from pixel diffs, design discriminating probes, and revise when surprised.</li>
+                  <li><strong>3. Spatial Planning &amp; Memory:</strong> Plan multi-step paths/algorithms across 64×64 boards while avoiding dead-ends and loops.</li>
+                  <li><strong>4. Compositional Level Transfer:</strong> Early levels teach primitives; levels 5–10 combine and twist them — score weights deep level clears heavily.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <!-- SLIDE 3 · 25 TRAIN (5x5) → 110 EVAL (55 PUBLIC + 55 PRIVATE) -->
     <!-- ============================================================ -->
     <section class="slide" data-section="Problem Setup" data-title="25 Train → 110 Eval (55 Public + 55 Private)" data-time="0:45 – 1:45"
       data-notes="Here is what ARC-AGI-3 actually looks like. Every game is a 64×64 interactive pixel environment with zero instructions — the agent must explore, infer the mechanics from scratch, and clear multiple levels. During development, we have full access to 25 official games shown in this 5×5 grid on the left. At evaluation time on Kaggle, our offline container faces 110 completely unseen games under one 9-hour single-GPU clock: 55 games make up the Public Leaderboard (where we stood 5th at 56.02) and 55 held-out games make up the Private Leaderboard (final Gold Medal, 11th / 4,923).">
@@ -517,81 +608,79 @@
     </section>
 
     <!-- ============================================================ -->
-    <!-- SLIDE 11 · INSIDE THE 69 SHIPPED SPEEDUPS + FINAL 56.02 BOX  -->
+    <!-- SLIDE 10 · KERNEL OPTIMIZATION: COMPOUND INTEREST LEDGER     -->
     <!-- ============================================================ -->
-    <section class="slide" data-section="Act III · Kernels & 56.02 Box" data-title="Inside the 69 Speedups & Final 56.02 Box" data-time="12:15 – 13:30"
-      data-notes="Here is what went into those 69 shipped speedups — tagged Exact (bit-for-bit identical, ships on microbench) vs Lossy (must win full games). Highlights: (1) Block-scaled int8 dense/head kernels (3× more accurate than FP8) + custom game-tuned MTP drafters lifting accepted tokens 2.69 → 3.25/pass + kdsamp cutting draft sampling 126 → 13 µs; (2) Prefill cache protection: 24 GB RAM write-through (khost44, evictions 9 → 0), pinned side-call checkpoints (kpinbranch, 1,787 → 2,160 tok/s), FA-4 vision encoder; (3) Invisible whole-run overhead: the scheduler loop was SHA-256 hashing ~300 MB of image pixels per request while all 32 lanes stalled (4.2% of the entire run! Moving it off cut stalls 205 → 8.5 ms), plus zero-copy kshm, 34 games over 32 lanes, and a scorecard keep-alive after a 66-min load gave us a 0.00. At the bottom is our earned final 56.02 box.">
+    <section class="slide" data-section="Act III · Kernel Optimization" data-title="Kernel Optimization: Compound Interest" data-time="12:15 – 13:30"
+      data-notes="This slide is about compound interest. No single kernel trick gave us 3.6× on SGLang (or 7.3× over vLLM). Instead, we systematically stacked dozens of small, measured improvements — 69 shipped out of 191 tested — across decode kernels, routing, attention, MTP speculative decoding, prefill, and scheduler overhead. Look down the right column of both tables: −7% here, −10% there, +5% from batch-aware routing, +13% from game-tuned drafters, −90% draft sampling, −76% vision encoder, −96% moving SHA-256 hashing off the scheduler loop (4.2% of the entire run!). Individually, most look modest — compounded together across 1,000 tokens, they cut total wall-clock from 1,653 ms down to 465 ms (−72%) and lifted whole-run speed from 605 to 2,150 tok/s.">
       <div class="slide-inner">
-        <div class="slide-head">
-          <div class="kicker blue"><span class="dot"></span>Act III · Kernel Craft &amp; Final Configuration</div>
-          <h2 class="slide-title">Inside the 69 shipped speedups — and the final 56.02 box</h2>
-          <p class="slide-sub">Exact changes shipped on microbenchmarks; lossy changes had to pass full games. Whole-run timelines caught stalls per-step profiles hid.</p>
+        <div class="slide-head" style="margin-bottom: clamp(8px, 1.2vh, 14px);">
+          <div class="kicker"><span class="dot"></span>Act III · Kernel Optimization</div>
+          <h2 class="slide-title">Kernel optimization: how dozens of small wins compound to 3.6×</h2>
+          <p class="slide-sub">Every shipped kernel &amp; serving speedup (69 shipped of 191 tested). Small local gains compound multiplicatively across a 9-hour run.</p>
         </div>
 
-        <div class="slide-body">
-          <div class="grid-4">
-            <div class="card blue-top">
-              <div class="card-label">1 · Decode Kernels &amp; Routing</div>
-              <h3>35.1 ms/Step · 2,131 Launches</h3>
-              <ul class="clean-list blue" style="margin-top:5px;">
-                <li><strong>Block-scaled int8 dense/head</strong> (<code>kw8</code>, <code>kw8a8</code>): 3× more accurate than FP8, sized row kernels <span class="tag lossy">lossy</span></li>
-                <li><strong>Fused glue &amp; routing</strong> (<code>kroute</code> 22→7 µs, <code>kbafuse</code>): 2,575 → 2,131 launches/step <span class="tag exact">exact</span></li>
-                <li><strong>Batch-aware 3-expert routing</strong> (was 4): +5% speed <span class="tag lossy">lossy</span></li>
-              </ul>
+        <div class="slide-body" style="gap: 10px;">
+          <div class="grid-2" style="gap: 16px;">
+            <!-- Left: Decode, Routing, Attention & Spec Decode -->
+            <div class="card" style="padding: 10px 14px;">
+              <div class="card-label" style="margin-bottom: 4px;">Decode, Routing, Attention &amp; MTP Drafting</div>
+              <table class="kernel-table">
+                <thead>
+                  <tr><th>Optimization</th><th class="pct">Measured Gain</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>8-bit dense weights <span class="k-code">kw8 · lossy</span></td><td class="pct">−7.2% step</td></tr>
+                  <tr><td>8-bit dense activations (&gt;64 rows) <span class="k-code">kw8a8 · lossy</span></td><td class="pct">−10% step</td></tr>
+                  <tr><td>Row-sized int8 GEMM kernels <span class="k-code">kw8m/x/x3 · exact</span></td><td class="pct">−21% to −32%</td></tr>
+                  <tr><td>Small 16-bit dense multiplies <span class="k-code">kfast · lossy</span></td><td class="pct">−6.6% dense</td></tr>
+                  <tr><td>Fused hyper-connection glue <span class="k-code">khc/kglue · exact</span></td><td class="pct">−17% launches</td></tr>
+                  <tr><td>Single-launch int8 output head <span class="k-code">klmh3/4 · exact</span></td><td class="pct">−25% head</td></tr>
+                  <tr><td>One-kernel expert routing <span class="k-code">kroute · exact</span></td><td class="pct">−69% routing</td></tr>
+                  <tr><td>Fused reroute + cut-expert remap <span class="k-code">kbafuse/2 · exact</span></td><td class="pct">−41% reroute</td></tr>
+                  <tr><td>Batch-aware 3-expert routing <span class="k-code">was 4 · lossy</span></td><td class="pct">+5.0% speed</td></tr>
+                  <tr><td>16-row small-batch MoE blocks <span class="k-code">kmoebm16 · lossy</span></td><td class="pct">−10.5% MoE</td></tr>
+                  <tr><td>Attention indexer + 4-bit prefetch <span class="k-code">kidx/kpf44 · exact</span></td><td class="pct">−38% / −4.3%</td></tr>
+                  <tr><td>Fused linear-attention conv <span class="k-code">kgdn/kconv · exact</span></td><td class="pct">−52% conv</td></tr>
+                  <tr><td>Game-tuned MTP drafters + 4 steps + kvd <span class="k-code">2.69→3.25</span></td><td class="pct">+20.8% tok/pass</td></tr>
+                  <tr><td>Fast draft sampling + 1-row extend <span class="k-code">kdsamp/kdext</span></td><td class="pct">−90% / +5.2%</td></tr>
+                </tbody>
+              </table>
             </div>
 
-            <div class="card teal-top">
-              <div class="card-label">2 · Speculative Decoding (MTP)</div>
-              <h3>2.69 → 3.25 Accepted Tokens/Pass</h3>
-              <ul class="clean-list" style="margin-top:5px;">
-                <li><strong>Game-tuned int8 MTP drafters:</strong> 2.69 → 3.05 tok/pass <span class="tag exact">exact</span></li>
-                <li><strong>Per-game verify depth + 4 draft steps</strong> (<code>kvd</code>): 3.05 → 3.25 tok/pass <span class="tag lossy">lossy</span></li>
-                <li><strong>Fast draft sampling</strong> (<code>kdsamp</code>): 126 → 13 µs/step; <code>kdext</code> +5.2% <span class="tag exact">exact</span></li>
-              </ul>
-            </div>
-
-            <div class="card orange-top">
-              <div class="card-label">3 · Prefill &amp; Cache Preservation</div>
-              <h3>Eliminating Wasted Re-Reads</h3>
-              <ul class="clean-list orange" style="margin-top:5px;">
-                <li><strong>24 GB RAM write-through</strong> (<code>khost44</code>): evictions 9 → 0, +7.5% tok/s <span class="tag exact">exact</span></li>
-                <li><strong>Pin side-call checkpoints</strong> (<code>kpinbranch</code>): 1,787 → 2,160 tok/s <span class="tag exact">exact</span></li>
-                <li><strong>FA-4 vision</strong> (366→87 µs), <code>kvlmhost</code> RAM embed cache, <code>kpleconv</code> OOM fix (800→281 MB) <span class="tag exact">exact</span></li>
-              </ul>
-            </div>
-
-            <div class="card violet-top">
-              <div class="card-label">4 · Invisible Whole-Run Overhead</div>
-              <h3>4.2% of Run Lost to SHA-256</h3>
-              <ul class="clean-list violet" style="margin-top:5px;">
-                <li><strong>Image hash off scheduler:</strong> hashing ~300 MB/req stalled all lanes — <strong>205 → 8.5 ms</strong> <span class="tag exact">exact</span></li>
-                <li><strong>Zero-copy handoff</strong> (<code>kshm</code> 59→2.5 ms) + <strong>DNS fix</strong> (<code>kdnsfix</code> 12.8s→0) <span class="tag exact">exact</span></li>
-                <li><strong>34 admitted / 32 lanes</strong> (+4.7 board) + <strong>scorecard keep-alive</strong> (fixed 0.00 load timeout) <span class="tag harness">harness</span></li>
-              </ul>
+            <!-- Right: Prefill, Vision, Memory & Overhead -->
+            <div class="card" style="padding: 10px 14px;">
+              <div class="card-label" style="margin-bottom: 4px;">Prefill, Vision, Memory &amp; Whole-Run Overhead</div>
+              <table class="kernel-table">
+                <thead>
+                  <tr><th>Optimization</th><th class="pct">Measured Gain</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>24 GB Host-RAM write-through copy <span class="k-code">khost44 · exact</span></td><td class="pct">+7.5% tok/s</td></tr>
+                  <tr><td>Lost-history re-read bug fix <span class="k-code">48-lane · exact</span></td><td class="pct">−66% re-reads</td></tr>
+                  <tr><td>Verbatim prefix history <span class="k-code">\n\n vs \n · exact</span></td><td class="pct">+8.0% tok/s</td></tr>
+                  <tr><td>Pin side-call KV checkpoints <span class="k-code">kpinbranch · exact</span></td><td class="pct">+20.9% tok/s</td></tr>
+                  <tr><td>Long-prompt attention tiles <span class="k-code">kqsapf/kmqa · exact</span></td><td class="pct">−18.3% attn</td></tr>
+                  <tr><td>Zero-copy Q/K/V tensor view <span class="k-code">kqkvz · exact</span></td><td class="pct">−58% QKV</td></tr>
+                  <tr><td>Fused prompt glue + prefill MoE <span class="k-code">kglu/kprefill</span></td><td class="pct">−42% / −19%</td></tr>
+                  <tr><td>Prefill CUDA graphs (no host sync) <span class="k-code">kpgraph · exact</span></td><td class="pct">−35% sm. read</td></tr>
+                  <tr><td>FlashAttention-4 vision encoder <span class="k-code">fa4 · lossy</span></td><td class="pct">−76% vision</td></tr>
+                  <tr><td>Chunked embedding conv (OOM fix) <span class="k-code">kpleconv · exact</span></td><td class="pct">−65% peak RAM</td></tr>
+                  <tr><td>SHA-256 image hash off scheduler <span class="k-code">205→8.5 ms · exact</span></td><td class="pct">−96% stall</td></tr>
+                  <tr><td>Zero-copy image handoff <span class="k-code">kshm · 59→2.5 ms · exact</span></td><td class="pct">−96% copy</td></tr>
+                  <tr><td>Offline DNS bypass + keep-alive <span class="k-code">kdnsfix · 12.8s→0</span></td><td class="pct">−100% init wait</td></tr>
+                  <tr><td>34 admitted over 32 decode lanes <span class="k-code">hide Python</span></td><td class="pct">+4.7 pts board</td></tr>
+                </tbody>
+              </table>
             </div>
           </div>
 
-          <div class="metric-row four">
-            <div class="metric green">
-              <div class="m-k">Final 56.02 Concurrency</div>
-              <div class="m-v">34 / 32 lanes</div>
-              <div class="m-s">2 extra games hide Python time</div>
+          <div class="compound-bar">
+            <div style="font-size:12.5px; line-height:1.38; color:var(--ink);">
+              <strong>Compound interest in action:</strong> Stacking dozens of 4%–25% wins cut wall-clock per 1k tokens from <code>1,653 → 465 ms</code> (<strong>−72%</strong>) on the exact same GPU.
             </div>
-            <div class="metric blue">
-              <div class="m-k">Final VRAM Split</div>
-              <div class="m-v">46.2G / 24.5G</div>
-              <div class="m-s">Weights / NVFP4 KV (3.80M tok)</div>
-            </div>
-            <div class="metric teal">
-              <div class="m-k">Final Decode Step</div>
-              <div class="m-v">35.1 ms · 3.25×</div>
-              <div class="m-s">~20 GB experts read per step</div>
-            </div>
-            <div class="metric violet">
-              <div class="m-k">Whole-Run Speed</div>
-              <div class="m-v">2,150 tok/s</div>
-              <div class="m-s">9 h 13 m across 110 games</div>
-            </div>
+            <div class="cb-stat"><span>vs. SGLang Base</span><b>3.6× (2,150/s)</b></div>
+            <div class="cb-stat"><span>vs. vLLM Base</span><b>7.3× (296→2,150)</b></div>
+            <div class="cb-stat"><span>Final Step / Lanes</span><b>35.1 ms · 32g</b></div>
           </div>
         </div>
       </div>
@@ -863,11 +952,11 @@
     <!-- ============================================================ -->
     <!-- SLIDE 17 · CLEAN CLOSING SLIDE                               -->
     <!-- ============================================================ -->
-    <section class="slide" data-section="Closing" data-title="Thank You · Team Turducken" data-time="19:15 – 20:00"
-      data-notes="Thank you to ARC Prize & Kaggle for the generous free RTX compute, to Tufa Labs and Daniel Franzen for sharing the foundation we built on, and to my teammates on Team Turducken. All write-ups, Keith's inference deep-dive, and the playable 479-world catalog are linked right here. Happy to take questions!">
+    <section class="slide" data-section="Closing" data-title="Thank You — Questions?" data-time="19:15 – 20:00"
+      data-notes="Thank you to ARC Prize & Kaggle for the generous free RTX compute, to Tufa Labs and Daniel Franzen for sharing the foundation we built on, and to my teammates Keith Tyser, Mark Barney, Slow∞Loop, Ronen Dunlea, and everyone who collaborated along the way. All write-ups, Keith's inference deep-dive, and the playable 479-world catalog are linked right here. Happy to take questions!">
       <div class="slide-inner">
         <div class="closing-layout">
-          <span class="pill gold">ARC Prize 2026 (ARC-AGI-3) · Team Turducken</span>
+          <span class="pill gold">ARC Prize 2026 · ARC-AGI-3 Gold Medal</span>
           <h2 class="slide-title" style="font-size: clamp(32px, 3.6vw, 52px);">Thank you — Questions?</h2>
 
           <div class="closing-stats">
@@ -890,7 +979,7 @@
           </div>
 
           <p class="slide-sub" style="margin: 0; max-width: 780px;">
-            Thank you to <strong>ARC Prize &amp; Kaggle</strong> (free RTX compute), <strong>Tufa Labs</strong>, <strong>Daniel Franzen</strong>, and Team Turducken: <strong>Son Pham, Keith Tyser, Mark Barney, Slow∞Loop, Ronen Dunlea et al.</strong>
+            Thank you to <strong>ARC Prize &amp; Kaggle</strong> (free RTX compute), <strong>Tufa Labs</strong>, <strong>Daniel Franzen</strong>, and teammates <strong>Son Pham, Keith Tyser, Mark Barney, Slow∞Loop, Ronen Dunlea et al.</strong>
           </p>
 
           <div class="link-bar">
@@ -928,7 +1017,7 @@
 
   <footer class="hud">
     <div class="hud-left">
-      <span class="hud-brand">ARC-AGI-3 · Team Turducken</span>
+      <span class="hud-brand">ARC-AGI-3 · Harness, Memory &amp; Inference</span>
       <span class="hud-section" id="hudSection">Introduction</span>
     </div>
     <div class="hud-controls">
@@ -936,7 +1025,7 @@
       <button type="button" class="hud-btn" id="btnOverview" title="Slide overview (G)">Slides <code>G</code></button>
       <button type="button" class="hud-btn" id="btnFullscreen" title="Fullscreen (F)">Full <code>F</code></button>
       <button type="button" class="hud-btn" id="btnPrev" aria-label="Previous slide">←</button>
-      <span class="hud-counter" id="hudCounter">01 / 16</span>
+      <span class="hud-counter" id="hudCounter">01 / 17</span>
       <button type="button" class="hud-btn" id="btnNext" aria-label="Next slide">→</button>
     </div>
   </footer>

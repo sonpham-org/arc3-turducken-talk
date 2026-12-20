@@ -1,6 +1,6 @@
 /* ==========================================================================
-   ARC-AGI-3 · Team Turducken — Standalone Technical Web Presentation
-   Clean Swiss-editorial paper & systems-blueprint aesthetic (zero cartoon clutter).
+   ARC-AGI-3 · Harness, Memory & Inference Engineering — Standalone Presentation
+   Clean Swiss-editorial paper & systems-blueprint aesthetic.
    ========================================================================== */
 
 :root {
@@ -438,6 +438,70 @@ code {
 .val-good { color: #157347; font-weight: 600; }
 .val-bad { color: #c04016; font-weight: 600; }
 
+/* Slide 10: Dense, ultra-crisp Kernel Optimization Compound-Interest Ledger */
+.kernel-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: clamp(10.8px, 0.82vw, 12.2px);
+  font-variant-numeric: tabular-nums;
+}
+.kernel-table th, .kernel-table td {
+  text-align: left;
+  padding: clamp(2.5px, 0.42vh, 4.5px) 6px clamp(2.5px, 0.42vh, 4.5px) 0;
+  border-bottom: 1px solid var(--line);
+  line-height: 1.24;
+  vertical-align: middle;
+}
+.kernel-table th {
+  font: 600 10px/1.2 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+.kernel-table td.pct, .kernel-table th.pct {
+  text-align: right;
+  font-family: var(--mono);
+  font-weight: 700;
+  color: #157347;
+  padding-right: 0;
+  padding-left: 8px;
+  white-space: nowrap;
+}
+.kernel-table td .k-code {
+  font: 500 10px var(--mono);
+  color: var(--muted);
+  margin-left: 4px;
+}
+.kernel-table tr:last-child td { border-bottom: none; }
+
+.compound-bar {
+  display: grid;
+  grid-template-columns: 1.55fr repeat(3, 0.8fr);
+  gap: 12px;
+  align-items: center;
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-left: 3px solid var(--ink);
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  padding: 9px 15px;
+}
+.compound-bar .cb-stat {
+  border-left: 1px solid var(--line-strong);
+  padding-left: 12px;
+}
+.compound-bar .cb-stat span {
+  display: block;
+  font: 600 9.8px/1.2 var(--mono);
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.compound-bar .cb-stat b {
+  display: block;
+  font: 800 clamp(15px, 1.35vw, 19px)/1.2 var(--mono);
+  color: var(--ink);
+  margin-top: 2px;
+}
+
 /* ==========================================================================
    Slide 1: Clean Technical Title (Zero Cartoon Graphics)
    ========================================================================== */
@@ -494,7 +558,109 @@ code {
 .hero-author strong { color: var(--ink); }
 
 /* ==========================================================================
-   Slide 2: 25 Train (5x5 Real Thumbnails) → 110 Eval (55 Public + 55 Private)
+   Slide 2: ARC-AGI-3 Intro — Interactive Rule-Free Mini-Demo & Real Examples
+   ========================================================================== */
+.demo-box {
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  padding: 13px 16px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+.demo-stage {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 16px;
+  align-items: center;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.arc-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  grid-template-rows: repeat(8, 1fr);
+  gap: 2px;
+  width: clamp(190px, 23vh, 240px);
+  height: clamp(190px, 23vh, 240px);
+  background: #14171a;
+  padding: 4px;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+}
+.arc-cell {
+  border-radius: 2px;
+  transition: background-color 110ms ease, transform 110ms ease;
+}
+.demo-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.dpad {
+  display: grid;
+  grid-template-columns: repeat(3, 38px);
+  grid-template-rows: repeat(2, 34px);
+  gap: 4px;
+}
+.dpad button {
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+  border-radius: 7px;
+  font: 700 14px/1 var(--mono);
+  color: var(--ink);
+  cursor: pointer;
+  transition: all 120ms ease;
+}
+.dpad button:hover { background: var(--surface); border-color: var(--ink); }
+.dpad button:active { transform: scale(0.95); }
+.demo-status {
+  font: 600 11.5px/1.35 var(--mono);
+  color: var(--ink-2);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 7px 10px;
+}
+.demo-status.won {
+  background: var(--accent-soft);
+  border-color: #8fd1a0;
+  color: #1c652d;
+}
+.real-examples {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.real-ex {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+}
+.real-ex img {
+  width: 58px;
+  height: 58px;
+  border-radius: 4px;
+  border: 1px solid var(--line-strong);
+  image-rendering: pixelated;
+  display: block;
+}
+.real-ex span {
+  font: 600 10px/1.2 var(--mono);
+  color: var(--ink-2);
+}
+
+/* ==========================================================================
+   Slide 3: 25 Train (5x5 Real Thumbnails) → 110 Eval (55 Public + 55 Private)
    ========================================================================== */
 .split-diagram {
   display: grid;
@@ -686,8 +852,8 @@ code {
 }
 
 /* ==========================================================================
-   Slide 4: Recreated Left-Panel 140k Context Window Animation
-   Faithful warm parchment / rust / indigo palette from render_trim_swap.py
+   Slide 6: Recreated Left-Panel 140k Context Window Animation
+   Faithful warm parchment / rust / indigo palette.
    ========================================================================== */
 .prompt-stage {
   background: #fbf1e6;

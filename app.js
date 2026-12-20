@@ -1,6 +1,5 @@
 /* ==========================================================================
-   ARC-AGI-3 · Team Turducken — Slide Engine, Animations & Interactive Charts
-   All benchmark data verbatim from docs/writeups/turducken/charts/original/source-data.json
+   ARC-AGI-3 — Slide Engine, Interactive Mini-Demo, Animations & Charts
    ========================================================================== */
 
 (() => {
@@ -227,7 +226,106 @@
   }
 
   /* ------------------------------------------------------------------------
-     Slide 2: 5×5 Real Official Game Thumbnails + 55 Public / 55 Private Grids
+     Slide 2: Interactive Zero-Rules ARC-Style 8x8 Mini-Demo
+     ------------------------------------------------------------------------ */
+  function initArcMiniDemo() {
+    const gridEl = document.getElementById("arcMiniGrid");
+    const statusEl = document.getElementById("demoStatus");
+    const hintEl = document.getElementById("demoRuleHint");
+    const resetBtn = document.getElementById("demoResetBtn");
+    const revealBtn = document.getElementById("demoRevealBtn");
+    const dpadBtns = document.querySelectorAll(".dpad button[data-dir]");
+    if (!gridEl) return;
+
+    // 0=bg, 1=wall(gray), 2=player(cyan), 3=switch(yellow), 4=gate(orange), 5=goal(green)
+    const COLORS = {
+      0: "#1e2228",
+      1: "#586069",
+      2: "#38bdf8",
+      3: "#facc15",
+      4: "#eb6834",
+      5: "#22c55e"
+    };
+
+    const BASE_WALLS = new Set([
+      "0,4","1,4","2,4","3,4","5,4","6,4","7,4",
+      "2,1","2,2","5,1","5,2","5,6","2,6"
+    ]);
+    const SWITCH = { r: 6, c: 2 };
+    const GATE = { r: 4, c: 4 };
+    const GOAL = { r: 1, c: 6 };
+
+    let pos = { r: 1, c: 1 };
+    let gateOpen = false;
+    let moves = 0;
+    let won = false;
+    let revealed = false;
+
+    function renderGrid() {
+      gridEl.innerHTML = "";
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          let code = 0;
+          if (BASE_WALLS.has(`${r},${c}`)) code = 1;
+          if (!gateOpen && r === GATE.r && c === GATE.c) code = 4;
+          if (!gateOpen && r === SWITCH.r && c === SWITCH.c) code = 3;
+          if (r === GOAL.r && c === GOAL.c) code = 5;
+          if (r === pos.r && c === pos.c) code = 2;
+          const cell = document.createElement("div");
+          cell.className = "arc-cell";
+          cell.style.background = COLORS[code];
+          gridEl.appendChild(cell);
+        }
+      }
+      statusEl.className = "demo-status" + (won ? " won" : "");
+      if (won) {
+        statusEl.textContent = `LEVEL CLEARED in ${moves} moves! You discovered the switch → gate → goal mechanic with zero instructions.`;
+      } else if (gateOpen) {
+        statusEl.textContent = `Moves: ${moves} · Something changed on the right wall! Keep probing.`;
+      } else if (moves > 0) {
+        statusEl.textContent = `Moves: ${moves} · Notice what moves and what blocks you.`;
+      } else {
+        statusEl.textContent = "Moves: 0 · No manual given — probe the board to learn what moves & how to win.";
+      }
+    }
+
+    function step(dir) {
+      if (won) return;
+      const d = { up: [-1, 0], down: [1, 0], left: [0, -1], right: [0, 1] }[dir];
+      if (!d) return;
+      const nr = pos.r + d[0], nc = pos.c + d[1];
+      moves++;
+      if (nr >= 0 && nr < 8 && nc >= 0 && nc < 8 && !BASE_WALLS.has(`${nr},${nc}`) && (gateOpen || nr !== GATE.r || nc !== GATE.c)) {
+        pos = { r: nr, c: nc };
+        if (pos.r === SWITCH.r && pos.c === SWITCH.c) gateOpen = true;
+        if (pos.r === GOAL.r && pos.c === GOAL.c) won = true;
+      }
+      renderGrid();
+    }
+
+    function reset() {
+      pos = { r: 1, c: 1 };
+      gateOpen = false;
+      moves = 0;
+      won = false;
+      renderGrid();
+    }
+
+    dpadBtns.forEach((b) => b.addEventListener("click", () => step(b.dataset.dir)));
+    resetBtn?.addEventListener("click", reset);
+    revealBtn?.addEventListener("click", () => {
+      revealed = !revealed;
+      revealBtn.textContent = revealed ? "Hide Rules" : "Reveal Rules";
+      revealBtn.classList.toggle("active", revealed);
+      hintEl.textContent = revealed
+        ? "Hidden rule: Cyan = agent · Yellow = switch that removes the Orange gate · Green = level goal."
+        : "Controls: UP / DOWN / LEFT / RIGHT (real games also include SPACE, MOUSE click & UNDO).";
+    });
+    renderGrid();
+  }
+
+  /* ------------------------------------------------------------------------
+     Slide 3: 5×5 Real Official Game Thumbnails + 55 Public / 55 Private Grids
      ------------------------------------------------------------------------ */
   function renderGameSplit() {
     const train = document.getElementById("trainGrid25");
@@ -394,8 +492,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     Slide 5: Faithful Left-Panel Recreation of Turducken 140k Trim Animation
-     Exact palette, turn sizes & physics from render_trim_swap.py
+     Slide 6: Faithful Left-Panel Recreation of 140k Trim Animation
      ------------------------------------------------------------------------ */
   let trimAnimRunning = true;
   let trimMode = "reread"; // "reread" | "splice"
@@ -736,7 +833,7 @@
       if (!lastTs) lastTs = ts;
       const dt = Math.min(80, ts - lastTs);
       lastTs = ts;
-      if (trimAnimRunning && current === 4) {
+      if (trimAnimRunning && current === 5) {
         advanceState(dt);
       }
       requestAnimationFrame(rafLoop);
@@ -1493,6 +1590,7 @@
   }
 
   // Render everything
+  initArcMiniDemo();
   renderGameSplit();
   renderModelSizes();
   initPromptExplorer();

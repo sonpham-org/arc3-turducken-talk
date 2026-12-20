@@ -374,20 +374,20 @@
     </section>
 
     <!-- ============================================================ -->
-    <!-- SLIDE 5 · ACT I: RECREATED LEFT-PANEL CONTEXT TRIM ANIMATION -->
+    <!-- SLIDE 6 · ACT I: KV CACHE PREFIX MATCHING + LIVE LS20 LOG    -->
     <!-- ============================================================ -->
-    <section class="slide" data-section="Act I · Trimming &amp; Swapping" data-title="Context Overflow: Trim Initial Turns, Re-Prefill (or Splice), Keep Going" data-time="4:45 – 6:15"
-      data-notes="Here is how we structure trimming and swapping for one game's prompt. Watch the 140k vertical context window on the left: under the always-kept system prompt and notes, turns stack up one by one. When the next turn would overflow 140k, we have to shrink the KV cache somehow — so we cut away the initial turns (~first half), move the kept ~52k recent turns straight up under notes, and keep filling again! In Standard mode, cutting the initial turns shifts the prefix so the GPU re-prefills the kept ~52k from scratch (~340 trims/run, only 8% of the clock) — AND because the old KV prefix is already cold right at that trim boundary, that is the one free moment to swap the GPU slot with a waiting game from the queue (swap, swap, swap). Toggle 'KV Splicing' at the top of the diagram to show the shortcut: instead of re-prefilling the kept 52k, push their cached KV blocks straight up in place (0 ms prefill) and keep going — fast in theory, though lossy in practice (lost 3/3 on Kaggle).">
+    <section class="slide" data-section="Act I · KV Cache &amp; Context" data-title="How KV Cache Works: Live Game, Logs &amp; 140k Trimming" data-time="4:45 – 6:15"
+      data-notes="Here is how the KV cache actually works while playing a real game (LS20 on the right). On the left are TWO aligned columns inside our 140k window: the Prompt Tokens and their GPU KV Cache blocks. On every normal turn, the pinned system prompt, notes, and every previous turn match the cached prefix byte-for-byte — green KV HIT (0 ms) — so the GPU only prefills and decodes the single new turn on the bottom! Watch the real LS20 board and live agent log on the right stepping turn-by-turn: <think> → python(code) → 512px frame (+256 img tokens). When the prompt hits 140k, we cut away the earliest turns (~first half) and slide the recent ~52k up under notes. Because the prefix right after notes changed, KV matching breaks (PREFIX SHIFT): in Re-Prefill mode, the GPU re-prefills the kept ~52k (~340 trims/run = 8% of clock) — AND because the old KV cache is cold at that exact boundary, that is the one free moment to swap this GPU lane with a waiting game! Toggle 'KV Splicing' to compare pushing surviving KV blocks straight up (0 ms prefill, though lossy RoPE lost 3/3 on Kaggle).">
       <div class="slide-inner">
-        <div class="slide-head" style="margin-bottom: clamp(10px, 1.4vh, 16px);">
-          <div class="kicker"><span class="dot"></span>Act I · Context Trimming &amp; Swapping · Interactive</div>
-          <h2 class="slide-title">When context overflows 140k: cut initial turns, shrink KV, keep filling</h2>
-          <p class="slide-sub">One game's prompt inside the <code>140k</code> window — toggle between standard <strong>Re-Prefill</strong> and <strong>KV Splicing</strong>.</p>
+        <div class="slide-head" style="margin-bottom: clamp(8px, 1.1vh, 13px);">
+          <div class="kicker"><span class="dot"></span>Act I · KV Cache, Prefix Matching &amp; Trimming · Live Demo</div>
+          <h2 class="slide-title">How the KV cache works while playing a real game (<code>LS20</code>)</h2>
+          <p class="slide-sub">Left: Prompt tokens &amp; GPU KV cache blocks (<code>✓ HIT</code> vs <code>⚡ NEW</code> vs <code>✗ PREFIX SHIFT</code>). Right: synchronized live <code>LS20</code> frames &amp; agent logs.</p>
         </div>
 
         <div class="slide-body">
-          <div class="grid-2" style="grid-template-columns: 1.08fr 1fr; gap: clamp(16px, 2vw, 28px);">
-            <!-- Left: Recreated original vertical 140k context window animation -->
+          <div class="grid-2" style="grid-template-columns: 1.04fr 1.06fr; gap: clamp(14px, 1.8vw, 24px);">
+            <!-- Left: Synchronized Dual-Track Prompt + GPU KV Cache Animation -->
             <div class="prompt-stage">
               <div class="prompt-controls">
                 <div class="seg-toggle" id="trimModeToggle" style="background:#efe2d3; border-color:#dfc8b2;">
@@ -402,30 +402,34 @@
               <div class="prompt-svg-wrap" id="trimWindowSvgWrap"></div>
             </div>
 
-            <!-- Right: Clean structured explanation of Trimming, Swapping & Splicing -->
-            <div class="col" style="justify-content: flex-start; gap: 10px;">
-              <div class="step-card">
-                <div class="sc-k">1 · Fill to Window Limit</div>
-                <h3>Turns stack under pinned <code>system prompt</code> + <code>notes</code></h3>
-                <p>Each turn adds ~5–10k tokens to the prompt. <code>system prompt</code> and harness-owned <code>notes</code> (~11k) stay pinned at the top so game rules never disappear.</p>
+            <!-- Right: Synchronized Live Real LS20 Game + Agent Transcript Log -->
+            <div class="kv-live-panel">
+              <div class="kv-game-bar">
+                <div class="kv-canvas-box">
+                  <canvas id="kvGameCanvas" width="64" height="64"></canvas>
+                </div>
+                <div class="kv-tele">
+                  <div class="kv-tele-top">
+                    <span class="kv-game-pill">LS20 · LIVE REPLAY</span>
+                    <span class="kv-hit-pill" id="kvHitPill">✓ KV HIT 92%</span>
+                  </div>
+                  <div class="kv-tele-grid">
+                    <div class="kv-stat"><span>Active Turn</span><b id="kvTurnVal">Turn 1 · UP</b></div>
+                    <div class="kv-stat"><span>Cached Prefix</span><b id="kvPrefixVal">11k / 140k</b></div>
+                    <div class="kv-stat"><span>New / Re-Read</span><b id="kvNewVal">+8k new</b></div>
+                  </div>
+                </div>
               </div>
 
-              <div class="step-card">
-                <div class="sc-k">2 · Overflow &amp; Trim (Shrink KV)</div>
-                <h3>Cut away initial turns (~first half), keep recent ~52k</h3>
-                <p>When the next turn overflows <code>140k</code>, remove the earliest turns and slide the recent <code>~52k</code> up. Because the prefix changed, the kept 52k is re-prefilled (~340 trims/run = <strong>8%</strong> of clock), then turns keep filling again.</p>
+              <div class="kv-pinned-bar">
+                <div class="kv-pin-row"><span class="kv-tag sys">SYSTEM 5.4k</span><span class="kv-pin-txt">Goal-First · <code>python(code)</code> · <code>run_checked()</code> · <code>check_rule()</code></span><span class="kv-mini-hit">✓ HIT</span></div>
+                <div class="kv-pin-row"><span class="kv-tag notes">NOTES 5.6k</span><span class="kv-pin-txt" id="kvNotesLive">Lv1: probing avatar movement &amp; tile mechanics…</span><span class="kv-mini-hit" id="kvNotesHit">✓ HIT</span></div>
               </div>
 
-              <div class="step-card">
-                <div class="sc-k">3 · Free Slot Swap (Swap, Swap, Swap)</div>
-                <h3>Yield the lane right after a trim — zero wasted cache</h3>
-                <p>Since trimming already invalidated the old prefix cache, a trim boundary is the one <em>free</em> moment to swap the game back to the waiting queue and pull in the next game.</p>
-              </div>
+              <div class="kv-log-feed" id="kvLogFeed"></div>
 
-              <div class="step-card splice-note">
-                <div class="sc-k" style="color:#b8461a;">4 · KV Splicing Shortcut (Optional)</div>
-                <h3>Push surviving KV blocks straight up — skip re-prefill</h3>
-                <p>Instead of re-reading the kept 52k turns, splicing shifts their cached KV blocks directly under <code>notes</code> (<code>0 ms</code> prefill). Fast in theory, but lossy RoPE/state shift lost <strong>3/3</strong> on Kaggle.</p>
+              <div class="kv-phase-bar" id="kvPhaseExplain">
+                <strong>Prefix match (KV HIT):</strong> Every prior turn matches byte-for-byte in GPU KV cache (0 ms) — only the newest turn is prefilled &amp; decoded.
               </div>
             </div>
           </div>
@@ -955,7 +959,73 @@
     </section>
 
     <!-- ============================================================ -->
-    <!-- SLIDE 16 · WHAT'S NEXT: GENERAL ARC GAMES & BEYOND GAMING    -->
+    <!-- SLIDE 17 · IMPLICATIONS FOR THE REAL WORLD                   -->
+    <!-- ============================================================ -->
+    <section class="slide" data-section="Implications" data-title="Implications for the Real World" data-time="18:15 – 19:00"
+      data-notes="Stepping back from ARC-AGI-3, what does this engineering experience imply for the real-world AI ecosystem? Three big implications. First: frontier labs are almost certainly running aggressive inference optimizations just like ours — quantization, MoE shortcuts, speculative drafting, KV compression — to serve more tokens and cut cost. When users feel a frontier model got 'nerfed' or suddenly needs way more tokens to finish a task, it is rarely ill-intention: it is the exact speed-vs-quality trade-off we hit ourselves (3-bit, vocab trim, splice), where an optimization silently overshoots on certain hard reasoning tasks. Second: expect task-specific post-training and domain-adapted drafters/correctors. On ARC-3, fine-tuning small drafters and correctors on board inputs lifted throughput cleanly (2.69 → 3.25 tok/pass); in production, adapting models and drafters to recurring enterprise or domain inputs naturally makes them emit tokens much faster. Third: high inference cost is unlikely to persist into the new year. Most consumer-facing workloads don't require max-precision frontier reasoning on every token, and industry scaling reports already show ~2.5× compute growth turning into ~4.5× inference output — a ~2× boost coming purely from inference optimization — a trend that will keep compounding.">
+      <div class="slide-inner">
+        <div class="slide-head">
+          <div class="kicker"><span class="dot"></span>Broader Takeaway · Beyond the Competition</div>
+          <h2 class="slide-title">Implications for the real world</h2>
+          <p class="slide-sub">What pushing a single GPU to 9.0× throughput reveals about frontier labs, domain post-training, and the coming collapse in inference cost.</p>
+        </div>
+
+        <div class="slide-body">
+          <div class="grid-3" style="align-items: stretch;">
+            <!-- 1. Frontier Labs & Model "Nerfing" -->
+            <div class="card rw-card">
+              <div class="rw-num">01 · SERVING VS. QUALITY</div>
+              <h3>Why frontier models sometimes feel "nerfed"</h3>
+              <ul class="clean-list" style="margin-top: 8px;">
+                <li><strong>Every frontier lab optimizes inference aggressively</strong> (quantization, routing tweaks, drafting, KV compression) to serve more tokens and cut cost — not out of ill intent.</li>
+                <li><strong>Occasionally the balance overshoots</strong> on specific reasoning-heavy tasks — the exact failure mode we hit with 3-bit MoE, vocab trim, and KV splicing.</li>
+                <li><strong>What users experience:</strong> silent token drift, dropped tool calls, or a model suddenly burning far more tokens to solve the same task — an active frontier we must keep solving.</li>
+              </ul>
+            </div>
+
+            <!-- 2. Domain Post-Training for Speed -->
+            <div class="card rw-card">
+              <div class="rw-num">02 · DOMAIN-ADAPTED SPEED</div>
+              <h3>Task-specific post-training boosts throughput</h3>
+              <ul class="clean-list" style="margin-top: 8px;">
+                <li><strong>Models &amp; drafters learn recurring input structure:</strong> on ARC-3, adapting drafters/correctors to board inputs lifted speculative yield from <code>2.69 → 3.25 tok/pass</code> (+21%).</li>
+                <li><strong>Easy to generalize outside gaming:</strong> when a stack is repeatedly fed the same domain schemas — IDE diffs, SQL tables, UI DOMs, or enterprise docs — post-training makes tokens fly out faster.</li>
+                <li><strong>Compounds with serving kernels:</strong> higher acceptance amortizes memory-bound weight reads across more accepted tokens per forward pass.</li>
+              </ul>
+            </div>
+
+            <!-- 3. Falling Inference Costs (2.5x compute -> 4.5x inference) -->
+            <div class="card rw-card">
+              <div class="rw-num">03 · INFERENCE ECONOMICS</div>
+              <h3>High inference cost won't hold into the new year</h3>
+              <ul class="clean-list" style="margin-top: 8px;">
+                <li><strong>Most consumer use cases don't need peak frontier precision</strong> on every token — they can run much cheaper, aggressively optimized stacks.</li>
+                <li><strong>Software is already multiplying hardware:</strong> recent scaling reports show <strong>~2.5×</strong> raw compute growth driving <strong>~4.5×</strong> inference output — a <strong>~2×</strong> jump from inference optimization alone.</li>
+              </ul>
+
+              <div class="rw-bar-box">
+                <div class="rw-bar-title">Reported Scaling Multiplier · Compute vs. Inference</div>
+                <div class="rw-bar-row">
+                  <span class="rw-bar-lbl">Raw Compute</span>
+                  <div class="rw-bar-track"><div class="rw-bar-fill base" style="width:55.5%;">2.5×</div></div>
+                </div>
+                <div class="rw-bar-row">
+                  <span class="rw-bar-lbl">Total Inference</span>
+                  <div class="rw-bar-track">
+                    <div class="rw-bar-fill base" style="width:55.5%;">2.5× hw</div>
+                    <div class="rw-bar-fill opt" style="width:44.5%;">+~2× inference opt</div>
+                  </div>
+                  <span class="rw-bar-val">4.5×</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <!-- SLIDE 18 · WHAT'S NEXT: GENERAL ARC GAMES & BEYOND GAMING    -->
     <!-- ============================================================ -->
     <section class="slide" data-section="What's Next" data-title="What's Next: General Worlds &amp; Beyond Gaming" data-time="18:45 – 19:35"
       data-notes="Before we wrap up, where does all of this go next? Three steps. First, more general ARC worlds: 25 public games aren't enough — we need much broader, harder interactive worlds with continuous physics, partial observability, stochasticity, and randomized visual shims (like our 479-world factory and community holdouts) so evaluation never saturates or overfits. Second, closing the reasoning & architecture gap: tackling the 31 points we lost to stalls & loops with structured world-model verification, quality-gated post-training, and radical multi-lane serving regimes. Third — and most importantly — ARC-AGI-3 games are a stepping stone to general interactive tasks outside of gaming. Exploring an undocumented world, writing code to probe and test hypotheses, maintaining durable memory across trims, and staying calibrated under a hard compute budget is the exact same core loop needed for autonomous software engineering, scientific discovery, ML research, and real-world computer use & robotics.">

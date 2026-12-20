@@ -900,56 +900,7 @@
     </section>
 
     <!-- ============================================================ -->
-    <!-- SLIDE 16 · SIX ENGINEERING LESSONS                           -->
-    <!-- ============================================================ -->
-    <section class="slide" data-section="Takeaways" data-title="6 Lessons That Generalize" data-time="18:15 – 19:15"
-      data-notes="Here are the six engineering laws we paid ~1,950 GPU runs to learn — applicable to any agentic serving or test-time compute system.">
-      <div class="slide-inner">
-        <div class="slide-head">
-          <div class="kicker"><span class="dot"></span>Synthesis · Playbook for Agent &amp; Inference Systems</div>
-          <h2 class="slide-title">Six engineering lessons that generalize beyond ARC-AGI-3</h2>
-          <p class="slide-sub">Distilled from ~1,950 logged GCP runs, 191 speed ideas, 8 RL campaigns, and 37 Kaggle submissions.</p>
-        </div>
-
-        <div class="slide-body">
-          <div class="grid-6">
-            <div class="takeaway-card">
-              <div class="takeaway-num">01 · MEMORY</div>
-              <h3>Free RAM is throughput</h3>
-              <p>On memory-bound MoE decode (~20 GB/step at 92% HBM BW), every freed gigabyte buys larger context windows and nearly free concurrent lanes.</p>
-            </div>
-            <div class="takeaway-card">
-              <div class="takeaway-num">02 · PROFILING</div>
-              <h3>Measure the whole run, not a step</h3>
-              <p>Per-step GPU profiles hid SHA-256 image hashing on the scheduler loop (4.2% of runtime) and prefill stalls (23% of the clock).</p>
-            </div>
-            <div class="takeaway-card">
-              <div class="takeaway-num">03 · DISCIPLINE</div>
-              <h3>Exact vs. Lossy is sacred</h3>
-              <p>Ship exact wins on microbenchmarks; gate every lossy trick (splicing, 3-bit, vocab trim) on KL + behavioral telemetry, not noisy scores alone.</p>
-            </div>
-            <div class="takeaway-card">
-              <div class="takeaway-num">04 · CONTRACTS</div>
-              <h3>Guard prefix cache &amp; thinking length</h3>
-              <p>One squeezed <code>\n\n → \n</code> cost 8% speed. Any RL or quant change shifting tokens/move by &gt;10% either way is a red alert.</p>
-            </div>
-            <div class="takeaway-card">
-              <div class="takeaway-num">05 · EVALUATION</div>
-              <h3>Know your noise floor first</h3>
-              <p>Board SD was 1.9 pts; Kaggle same-package swing was ±3.4 pts. 9 of 12 local "wins" lost on hidden evaluation.</p>
-            </div>
-            <div class="takeaway-card">
-              <div class="takeaway-num">06 · REGIMES</div>
-              <h3>Watch for regime flips &amp; safety nets</h3>
-              <p>Optimizing 32 lanes hid the 110-lane regime — and a 10-line scorecard keep-alive prevented a catastrophic 0.00 load timeout.</p>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ============================================================ -->
-    <!-- SLIDE 17 · WHAT'S NEXT: GENERAL ARC GAMES & BEYOND GAMING    -->
+    <!-- SLIDE 16 · WHAT'S NEXT: GENERAL ARC GAMES & BEYOND GAMING    -->
     <!-- ============================================================ -->
     <section class="slide" data-section="What's Next" data-title="What's Next: General Worlds &amp; Beyond Gaming" data-time="18:45 – 19:35"
       data-notes="Before we wrap up, where does all of this go next? Three steps. First, more general ARC worlds: 25 public games aren't enough — we need much broader, harder interactive worlds with continuous physics, partial observability, stochasticity, and randomized visual shims (like our 479-world factory and community holdouts) so evaluation never saturates or overfits. Second, closing the reasoning & architecture gap: tackling the 31 points we lost to stalls & loops with structured world-model verification, quality-gated post-training, and radical multi-lane serving regimes. Third — and most importantly — ARC-AGI-3 games are a stepping stone to general interactive tasks outside of gaming. Exploring an undocumented world, writing code to probe and test hypotheses, maintaining durable memory across trims, and staying calibrated under a hard compute budget is the exact same core loop needed for autonomous software engineering, scientific discovery, ML research, and real-world computer use & robotics.">
@@ -1079,7 +1030,7 @@
       <button type="button" class="hud-btn" id="btnOverview" title="Slide overview (G)">Slides <code>G</code></button>
       <button type="button" class="hud-btn" id="btnFullscreen" title="Fullscreen (F)">Full <code>F</code></button>
       <button type="button" class="hud-btn" id="btnPrev" aria-label="Previous slide">←</button>
-      <span class="hud-counter" id="hudCounter">01 / 18</span>
+      <span class="hud-counter" id="hudCounter">01 / 17</span>
       <button type="button" class="hud-btn" id="btnNext" aria-label="Next slide">→</button>
     </div>
   </footer>

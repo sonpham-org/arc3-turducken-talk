@@ -660,7 +660,7 @@ json.dumps({
     const wOf = (gb) => (Math.min(gb, maxScale) / maxScale) * (W - padL - padR);
     const rowH = (H - padT - padB) / DATA.MODEL_SIZES.length;
 
-    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "xMidYMid meet" });
+    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "xMidYMin meet" });
 
     // Subtle shaded "Fits on 96 GB GPU" zone
     svg.appendChild(svgEl("rect", {
@@ -803,7 +803,7 @@ json.dumps({
     const BY0 = 32, BY1 = 454, BH = BY1 - BY0;
     const PX_PER_K = (BH - 10) / WIN;
 
-    const svg = svgEl("svg", { viewBox: `0 0 ${VW} ${VH}`, preserveAspectRatio: "xMidYMid meet" });
+    const svg = svgEl("svg", { viewBox: `0 0 ${VW} ${VH}`, preserveAspectRatio: "xMidYMin meet" });
     wrap.innerHTML = "";
     wrap.appendChild(svg);
 
@@ -1165,7 +1165,7 @@ json.dumps({
     const padT = 26, padB = 28, padL = 300, padR = 135;
     const H = padT + padB + rows.length * rowH;
 
-    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "xMidYMid meet" });
+    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "xMidYMin meet" });
     const minX = -12.5, maxX = 10.0;
     const xOf = (v) => padL + ((v - minX) / (maxX - minX)) * (W - padL - padR);
 
@@ -1263,7 +1263,7 @@ json.dumps({
     const names = ["Weights", "Draft + cache", "History KV", "Mamba", "Buffers"];
     const maxG = 95.5;
     const wOf = (g) => (g / maxG) * (W - padL - padR);
-    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "xMidYMid meet" });
+    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "xMidYMin meet" });
 
     [0, 25, 50, 75, 95].forEach((t) => {
       const x = padL + wOf(t);
@@ -1329,7 +1329,7 @@ json.dumps({
     const rowH = (H - padT - padB) / DATA.STEP.length;
     const maxV = 16.5;
     const total = DATA.STEP.reduce((s, x) => s + x[1], 0);
-    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "xMidYMid meet" });
+    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "xMidYMin meet" });
 
     DATA.STEP.forEach(([name, ms], i) => {
       const y = padT + i * rowH;
@@ -1366,7 +1366,7 @@ json.dumps({
     const padL = 52, padR = 24, padT = 14, padB = 30;
     const xOf = (g) => padL + ((g - 10) / 40) * (W - padL - padR);
     const yOf = (ms) => padT + (1 - ms / 95) * (H - padT - padB);
-    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "xMidYMid meet" });
+    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "xMidYMin meet" });
 
     [0, 25, 50, 75].forEach((t) => {
       const y = yOf(t);
@@ -1420,7 +1420,7 @@ json.dumps({
     const maxV = 2600;
     const wOf = (v) => (v / maxV) * (W - padL - padR);
 
-    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "xMidYMid meet" });
+    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "xMidYMin meet" });
     const defs = svgEl("defs");
     const pat = svgEl("pattern", { id: "hatchPat", width: 8, height: 8, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" });
     pat.appendChild(svgEl("rect", { width: 8, height: 8, fill: "#f4f5f0" }));
@@ -1489,7 +1489,7 @@ json.dumps({
       const keys = ["decode", "fresh", "reread", "perread", "idle"];
       const labels = { decode: "Decode", fresh: "New turn", reread: "Re-read", perread: "Per-read + stalls", idle: "Idle lanes" };
 
-      const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "xMidYMid meet" });
+      const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "xMidYMin meet" });
       [0, 400, 800, 1200, 1600].forEach((t) => {
         const x = padL + wOf(t);
         svg.appendChild(svgEl("line", { x1: x, y1: padT, x2: x, y2: H - padB, stroke: "#e5e8e2", "stroke-dasharray": t ? "3 3" : "none" }));
@@ -1538,7 +1538,7 @@ json.dumps({
     const plotW = W - padL - padR, plotH = H - padT - padB;
     const yOf = (v) => padT + plotH - (v / wf.max) * plotH;
 
-    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "xMidYMid meet" });
+    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "xMidYMin meet" });
     svg.appendChild(svgEl("text", { x: padL, y: 18, fill: "#14171a", "font-family": "Inter, sans-serif", "font-size": 13.5, "font-weight": 700 }, wf.label));
 
     const ticks = mode === "decode" ? [0, 300, 600, 900, 1200] : [0, 70, 140, 210, 280];
@@ -1594,7 +1594,7 @@ json.dumps({
     const padL = 56, padR = 24, padT = 22, padB = 42;
     const xOf = (v) => padL + ((v + 56) / 118) * (W - padL - padR);
     const yOf = (v) => padT + ((4 - v) / 29) * (H - padT - padB);
-    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "xMidYMid meet" });
+    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "xMidYMin meet" });
 
     svg.appendChild(svgEl("rect", { x: padL, y: yOf(1.9), width: W - padL - padR, height: yOf(-1.9) - yOf(1.9), fill: "#14171a", opacity: 0.06 }));
 
@@ -1645,7 +1645,7 @@ json.dumps({
     const xOf = (ds) => padL + ((parseD(ds) - tMin) / (tMax - tMin)) * (W - padL - padR);
     const yOf = (v) => padT + (1 - v / 66) * (H - padT - padB);
 
-    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "xMidYMid meet" });
+    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "xMidYMin meet" });
 
     const band = (d1, d2, fill, label, lblCol) => {
       const x1 = xOf(d1), x2 = xOf(d2);

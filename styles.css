@@ -584,7 +584,7 @@ code {
   flex: 1 1 0;
   min-height: 0;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
   gap: 16px;
 }
@@ -957,12 +957,12 @@ code {
   min-height: 0;
   width: 100%;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
 }
 .prompt-svg-wrap svg {
   width: 100%;
-  height: 100%;
+  height: auto;
   max-height: 100%;
   display: block;
 }
@@ -1389,11 +1389,11 @@ code {
   width: 100%;
   display: flex;
   align-items: flex-start;
-  justify-content: center;
+  justify-content: flex-start;
 }
 .svg-wrap svg {
   width: 100%;
-  height: 100%;
+  height: auto;
   max-height: 100%;
   display: block;
   overflow: visible;

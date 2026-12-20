@@ -199,33 +199,37 @@
         <div class="slide-head" style="margin-bottom: clamp(8px, 1.2vh, 14px);">
           <div class="kicker"><span class="dot"></span>Act I · The Swapping Harness · Original Lane Visualization</div>
           <h2 class="slide-title">When context overflows 140k: drop initial turns, swap/re-prefill, keep going</h2>
-          <p class="slide-sub">Left: one game fills its 140k window, drops the initial turns (~first half), re-reads ~52k, and keeps filling. Right: all 32 decode lanes, +2 Python slots, 24 GB RAM copy, and 76 queued games.</p>
         </div>
 
-        <div class="slide-body" style="gap: 10px;">
-          <div class="video-stage">
-            <div class="video-bar">
-              <span class="mono" style="font-size:11.5px; color:var(--ink-2); font-weight:600;">Original Turducken animation · 140k window · ~52k kept · 32 decode lanes + 2 Python · 76 queued</span>
-              <div style="display:flex; align-items:center; gap:6px;">
-                <button type="button" class="hud-btn active" id="vidPlayBtn">Pause</button>
-                <button type="button" class="hud-btn" id="vidRestartBtn">Restart</button>
-                <button type="button" class="hud-btn" id="vidSpeedBtn">0.5×</button>
+        <div class="slide-body">
+          <div style="display:grid; grid-template-columns: 1.85fr 0.85fr; gap: 16px; flex: 1 1 auto; min-height: 0; align-items: stretch;">
+            <div class="video-stage" style="padding: 6px;">
+              <div class="video-wrap">
+                <video id="trimSwapVideo" autoplay loop muted playsinline poster="assets/trim-swap-still.png">
+                  <source src="assets/trim-swap.webm" type="video/webm">
+                </video>
+                <img class="print-still" src="assets/trim-swap-still.png" alt="Trimming and swapping: one game and all 32 lanes">
               </div>
             </div>
-            <div class="video-wrap">
-              <video id="trimSwapVideo" autoplay loop muted playsinline poster="assets/trim-swap-still.png">
-                <source src="assets/trim-swap.webm" type="video/webm">
-              </video>
-              <img class="print-still" src="assets/trim-swap-still.png" alt="Trimming and swapping: one game and all 32 lanes">
-            </div>
-          </div>
 
-          <div class="grid-2" style="flex: 0 0 auto;">
-            <div class="callout" style="padding: 8px 13px;">
-              <strong>Overflow → Trim → Swap:</strong> Dropping initial turns (~first half) keeps KV bounded (~340 trims/run = 8% of clock) and creates the one <em>free</em> moment to swap a lane to a queued game. <strong>Notes</strong> survive every trim &amp; swap.
-            </div>
-            <div class="callout orange" style="padding: 8px 13px;">
-              <strong>What about KV Splicing?</strong> Instead of re-prefilling the kept 52k, splicing pushes those surviving KV blocks straight up in place (<code>0 ms</code> prefill) — attractive in theory, but lossy (lost <strong>3/3</strong> on Kaggle).
+            <div class="col" style="justify-content: space-between;">
+              <div class="card" style="padding: 12px 14px; gap: 8px;">
+                <div class="card-label" style="margin:0;">Playback Controls</div>
+                <div style="display:flex; flex-wrap:wrap; gap:6px;">
+                  <button type="button" class="hud-btn active" id="vidPlayBtn">Pause</button>
+                  <button type="button" class="hud-btn" id="vidRestartBtn">Restart</button>
+                  <button type="button" class="hud-btn" id="vidSpeedBtn">0.5×</button>
+                </div>
+                <p style="font-size:12px;">Left: Game 1 fills <code>140k</code>, drops initial turns, re-reads <code>~52k</code>, keeps going. Right: <code>32</code> decode lanes + <code>2</code> Python, <code>24 GB</code> RAM copy, <code>76</code> queued.</p>
+              </div>
+
+              <div class="callout" style="padding: 10px 13px;">
+                <strong>Overflow → Trim → Swap:</strong> Dropping initial turns (~first half) keeps KV bounded (~340 trims/run = 8% of clock) and gives a <em>free</em> slot swap while the prefix is cold. <strong>Notes</strong> survive every trim &amp; swap.
+              </div>
+
+              <div class="callout orange" style="padding: 10px 13px;">
+                <strong>KV Splicing shortcut:</strong> Instead of re-prefilling the kept 52k, push their cached KV blocks straight up in VRAM (<code>0 ms</code> prefill) — clean in theory, but lossy (lost <strong>3/3</strong> on Kaggle).
+              </div>
             </div>
           </div>
         </div>

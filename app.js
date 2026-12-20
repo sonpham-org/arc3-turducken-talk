@@ -366,184 +366,43 @@
   }
 
   /* ------------------------------------------------------------------------
-     Slide 5: Live Animated Swap / Trim / Re-Prefill + KV Splicing Visualizer
+     Slide 4: Original Turducken Trim-Swap Video Controls
      ------------------------------------------------------------------------ */
-  let swapAnimTimer = null;
-  let swapPlaying = true;
-  let swapMode = "swap"; // "swap" | "splice"
-  let swapPhase = 0;     // 0..3
-  let swapCycle = 0;     // increments after each swap to show game rotation
+  let trimVideo = null;
+  function initTrimVideo() {
+    trimVideo = document.getElementById("trimSwapVideo");
+    const playBtn = document.getElementById("vidPlayBtn");
+    const restartBtn = document.getElementById("vidRestartBtn");
+    const speedBtn = document.getElementById("vidSpeedBtn");
+    if (!trimVideo) return;
 
-  function initSwapAnimator() {
-    const modeToggle = document.getElementById("swapModeToggle");
-    const playBtn = document.getElementById("animPlayBtn");
-    const stepBtn = document.getElementById("animStepBtn");
-    const phaseStrip = document.getElementById("phaseStrip");
-    const slotsEl = document.getElementById("gpuSlots");
-    const queueEl = document.getElementById("queueList");
-    const captionEl = document.getElementById("animCaption");
-    const bridgeOut = document.getElementById("bridgeOut");
-    const bridgeIn = document.getElementById("bridgeIn");
-    if (!slotsEl) return;
-
-    function updatePhaseLabels() {
-      const labels = swapMode === "swap"
-        ? [
-            ["1. Overflow 140k", "Context hits window limit"],
-            ["2. Drop Initial Half", "Remove oldest turns, keep 52k"],
-            ["3. Re-Prefill Tail", "Re-read 52k (or swap slot free)"],
-            ["4. Keep Filling", "Decode resumes → refills 140k"]
-          ]
-        : [
-            ["1. Overflow 140k", "Context hits window limit"],
-            ["2. Drop Initial Half", "Evict initial turns' KV blocks"],
-            ["3. Splice KV Up", "Push 52k KV straight up (0 prefill)"],
-            ["4. Keep Filling", "Decode resumes → refills 140k"]
-          ];
-      phaseStrip.querySelectorAll(".phase-pill").forEach((pill, i) => {
-        pill.innerHTML = `<strong>${labels[i][0]}</strong>${labels[i][1]}`;
-        pill.classList.toggle("active", i === swapPhase);
-      });
-    }
-
-    function renderFrame() {
-      updatePhaseLabels();
-      const gA = 1 + (swapCycle % 6);
-      const gNext = 35 + (swapCycle % 6);
-      const pad = (n) => (n < 10 ? `0${n}` : `${n}`);
-
-      let slot1;
-      if (swapMode === "swap") {
-        if (swapPhase === 0) {
-          slot1 = { id: `Game #${pad(gA)}`, sub: "Slot 1", sys: 12, old: 50, tail: 38, oldCls: "", tailCls: "", oldTxt: "initial turns (~half)", tailTxt: "recent 52k", state: "140k OVERFLOW!", stateCls: "hot" };
-        } else if (swapPhase === 1) {
-          slot1 = { id: `Game #${pad(gA)}`, sub: "Slot 1", sys: 12, old: 50, tail: 38, oldCls: "dropping", tailCls: "", oldTxt: "✕ drop initial turns", tailTxt: "keep 52k", state: "SHRINK KV", stateCls: "hot" };
-        } else if (swapPhase === 2) {
-          slot1 = { id: `Game #${pad(gA)}`, sub: "Slot 1", sys: 12, old: 0, tail: 38, oldCls: "", tailCls: "reread", oldTxt: "", tailTxt: "re-prefill 52k tail", state: "RE-PREFILL", stateCls: "hot" };
-        } else {
-          slot1 = { id: `Game #${pad(gA)}`, sub: "Slot 1", sys: 12, old: 38, tail: 26, oldCls: "", tailCls: "", oldTxt: "kept 52k (cached)", tailTxt: "+ new turns…", state: "FILLING → 140k", stateCls: "blue" };
-        }
+    playBtn?.addEventListener("click", () => {
+      if (trimVideo.paused) {
+        trimVideo.play().catch(() => {});
+        playBtn.textContent = "Pause";
+        playBtn.classList.add("active");
       } else {
-        if (swapPhase === 0) {
-          slot1 = { id: `Game #${pad(gA)}`, sub: "Slot 1", sys: 12, old: 50, tail: 38, oldCls: "", tailCls: "", oldTxt: "initial turns (~half)", tailTxt: "recent 52k", state: "140k OVERFLOW!", stateCls: "hot" };
-        } else if (swapPhase === 1) {
-          slot1 = { id: `Game #${pad(gA)}`, sub: "Slot 1", sys: 12, old: 50, tail: 38, oldCls: "dropping", tailCls: "", oldTxt: "✕ drop initial KV", tailTxt: "keep 52k KV", state: "EVICT HALF", stateCls: "hot" };
-        } else if (swapPhase === 2) {
-          slot1 = { id: `Game #${pad(gA)}`, sub: "Slot 1", sys: 12, old: 0, tail: 38, oldCls: "", tailCls: "spliced", oldTxt: "", tailTxt: "← splice 52k KV up!", state: "0ms PREFILL", stateCls: "teal" };
-        } else {
-          slot1 = { id: `Game #${pad(gA)}`, sub: "Slot 1", sys: 12, old: 38, tail: 28, oldCls: "", tailCls: "spliced", oldTxt: "spliced 52k KV", tailTxt: "+ new turns…", state: "FILLING → 140k", stateCls: "teal" };
-        }
+        trimVideo.pause();
+        playBtn.textContent = "Play";
+        playBtn.classList.remove("active");
       }
-
-      const slots = [
-        slot1,
-        { id: "Game #12", sub: "Slot 2", sys: 12, old: 34 + swapPhase * 4, tail: 24, oldCls: "", tailCls: "", oldTxt: "earlier turns", tailTxt: "recent", state: `${88 + swapPhase * 6}k filling`, stateCls: "blue" },
-        { id: "Game #27", sub: "Slot 3", sys: 12, old: 20 + swapPhase * 4, tail: 22, oldCls: "", tailCls: "", oldTxt: "earlier", tailTxt: "recent", state: `${66 + swapPhase * 6}k filling`, stateCls: "blue" }
-      ];
-
-      slotsEl.innerHTML = "";
-      slots.forEach((s) => {
-        const row = document.createElement("div");
-        row.className = "slot-row";
-        row.innerHTML = `
-          <div class="slot-id">${s.id}<small>${s.sub}</small></div>
-          <div class="slot-track">
-            <div class="slot-seg sys" style="width:${s.sys}%">Notes</div>
-            <div class="slot-seg old ${s.oldCls}" style="width:${s.old}%">${s.old >= 18 ? s.oldTxt : ""}</div>
-            <div class="slot-seg tail ${s.tailCls}" style="width:${s.tail}%">${s.tail >= 18 ? s.tailTxt : ""}</div>
-          </div>
-          <div class="slot-state ${s.stateCls}">${s.state}</div>
-        `;
-        slotsEl.appendChild(row);
-      });
-
-      bridgeOut.className = "swap-badge" + (swapMode === "swap" && swapPhase === 2 ? " active" : "");
-      bridgeIn.className = "swap-badge" + (swapMode === "swap" && swapPhase === 2 ? " active" : swapMode === "splice" && swapPhase === 2 ? " splice-active" : "");
-      bridgeOut.innerHTML = swapMode === "swap" ? `OPTIONAL<br>SWAP OUT` : `IN-PLACE<br>SHRINK`;
-      bridgeIn.innerHTML = swapMode === "swap" ? `WAIT GAME<br>SWAPS IN` : `KV SPLICE<br>0ms PREFILL`;
-
-      queueEl.innerHTML = "";
-      const qItems = [
-        { txt: `Game #${pad(gNext)}`, badge: swapMode === "swap" && swapPhase === 2 ? "can swap in!" : "waiting", cls: swapMode === "swap" && swapPhase === 2 ? "entering" : "" },
-        { txt: `Game #${pad(gNext + 1)}`, badge: "52k kept", cls: "" },
-        { txt: `Game #${pad(gNext + 2)}`, badge: "unstarted", cls: "" },
-        { txt: "+ 73 more waiting", badge: "priority Q", cls: "" }
-      ];
-      qItems.forEach((q) => {
-        const div = document.createElement("div");
-        div.className = `q-pill ${q.cls}`;
-        div.innerHTML = `<span>${q.txt}</span><span style="opacity:0.8">${q.badge}</span>`;
-        queueEl.appendChild(div);
-      });
-
-      const captions = swapMode === "swap"
-        ? [
-            `Phase 1/4 · Game #${pad(gA)} overflows the 140k window. To keep KV cache bounded, we must shrink it.`,
-            `Phase 2/4 · Remove the initial turns (~first half), keeping System + Notes + recent 52k tail. Old KV prefix no longer matches.`,
-            `Phase 3/4 · Re-prefill the kept 52k tail from scratch (~340 trims/run = 8% of clock) — or yield Slot 1 to a queued game for free!`,
-            `Phase 4/4 · With KV cache shrunk back to 52k, Game #${pad(gA)} keeps decoding & filling new turns toward 140k again.`
-          ]
-        : [
-            `Phase 1/4 · Game #${pad(gA)} overflows the 140k window. Can we shrink the KV cache without re-prefilling?`,
-            `Phase 2/4 · Evict the initial turns' (~first half) KV cache blocks directly from VRAM.`,
-            `Phase 3/4 · KV Splicing pushes the surviving 52k KV blocks straight up next to System + Notes — 0 ms prefill!`,
-            `Phase 4/4 · Game #${pad(gA)} keeps filling new turns immediately — fast in theory, but lossy (lost 3/3 on Kaggle).`
-          ];
-      captionEl.textContent = captions[swapPhase];
-    }
-
-    function advance() {
-      swapPhase = (swapPhase + 1) % 4;
-      if (swapPhase === 0) swapCycle++;
-      renderFrame();
-    }
-
-    function startTimer() {
-      stopTimer();
-      if (!swapPlaying) return;
-      swapAnimTimer = setInterval(() => {
-        if (current === 4) advance(); // Only animate when Slide 5 (index 4) is active
-      }, 2400);
-    }
-
-    function stopTimer() {
-      if (swapAnimTimer) { clearInterval(swapAnimTimer); swapAnimTimer = null; }
-    }
-
-    modeToggle.querySelectorAll(".seg-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        modeToggle.querySelectorAll(".seg-btn").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        swapMode = btn.dataset.mode;
-        swapPhase = 0;
-        renderFrame();
-      });
     });
 
-    phaseStrip.querySelectorAll(".phase-pill").forEach((pill) => {
-      pill.addEventListener("click", () => {
-        swapPhase = parseInt(pill.dataset.phase, 10);
-        renderFrame();
-      });
+    restartBtn?.addEventListener("click", () => {
+      trimVideo.currentTime = 0;
+      trimVideo.play().catch(() => {});
+      if (playBtn) {
+        playBtn.textContent = "Pause";
+        playBtn.classList.add("active");
+      }
     });
 
-    playBtn.addEventListener("click", () => {
-      swapPlaying = !swapPlaying;
-      playBtn.textContent = swapPlaying ? "Pause" : "Play";
-      playBtn.classList.toggle("active", swapPlaying);
-      if (swapPlaying) startTimer(); else stopTimer();
+    speedBtn?.addEventListener("click", () => {
+      const slow = trimVideo.playbackRate > 0.75;
+      trimVideo.playbackRate = slow ? 0.5 : 1.0;
+      speedBtn.textContent = slow ? "1.0×" : "0.5×";
+      speedBtn.classList.toggle("active", slow);
     });
-
-    stepBtn.addEventListener("click", () => {
-      swapPlaying = false;
-      playBtn.textContent = "Play";
-      playBtn.classList.remove("active");
-      stopTimer();
-      advance();
-    });
-
-    renderFrame();
-    startTimer();
   }
 
   /* ------------------------------------------------------------------------
@@ -1236,6 +1095,10 @@
       if (location.hash !== h) history.replaceState(null, "", h);
     }
     overviewGrid.querySelectorAll(".ov-item").forEach((item, i) => item.classList.toggle("current", i === current));
+    if (trimVideo) {
+      if (current === 3) trimVideo.play().catch(() => {});
+      else trimVideo.pause();
+    }
     hideTip();
   }
 
@@ -1330,7 +1193,7 @@
   // Render everything
   renderGameSplit();
   renderModelSizes();
-  initSwapAnimator();
+  initTrimVideo();
   initCacheToggle();
   renderDelta2("all");
   renderMemTall();

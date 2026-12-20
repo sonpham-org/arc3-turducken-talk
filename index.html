@@ -130,36 +130,42 @@
     </section>
 
     <!-- ============================================================ -->
-    <!-- SLIDE 3 · RAW HARDWARE BUDGET VS POPULAR MODEL SIZES         -->
+    <!-- SLIDE 3 · RAW HARDWARE BUDGET (CAPACITY + BANDWIDTH) VS MODELS -->
     <!-- ============================================================ -->
-    <section class="slide" data-section="Hardware Budget" data-title="Hardware Budget vs. Open Model Sizes" data-time="1:45 – 3:00"
-      data-notes="Before talking about our solution, let's look at the raw physical constraints every team starts with. Kaggle gives every submission the exact same box: 1× NVIDIA RTX PRO 6000 with 96 GB of fast GPU VRAM (~1.54 TB/s), about 177 GB of usable Host CPU RAM over PCIe, and a 9-hour wall clock. Now compare that 96 GB VRAM ceiling against popular open-weight models on the right. A dense 27B/32B model fits easily in BF16 (~54–64 GB), but wasn't strong enough on hard games. Qwen-72B in BF16 (~144 GB) doesn't fit at all without 4-bit quantization (~40 GB). Frontier 671B MoE models (~670 GB FP8) are 7× bigger than the card. And Qwen3.8-Flash-Next (512-expert MoE) — the strongest model that actually fits — takes ~280+ GB in BF16, and even in Intel's 4-bit AutoRound quantization eats ~70–76 GB of GPU VRAM PLUS ~94 GB of BF16 per-layer embeddings in Host RAM! That leaves almost no VRAM headroom for 110 simultaneous multi-turn games.">
+    <section class="slide" data-section="Hardware Budget" data-title="Hardware Capacity, Bandwidth &amp; Model Sizes" data-time="1:45 – 3:15"
+      data-notes="Before showing our solution, look at the raw physical constraints every team starts with on Kaggle. There are TWO hard hardware walls — capacity AND memory bandwidth. On capacity: 1× RTX PRO 6000 gives 96 GB of GPU VRAM and ~177 GB of usable Host CPU RAM over 9 hours. On bandwidth: GPU VRAM runs at ~1.54 TB/s (1,540 GB/s), whereas Host RAM across PCIe is only ~50–64 GB/s — roughly 25× slower! That matters enormously because MoE decoding reads ~20 GB of weights every step: GPU bandwidth sets the speed floor, and spilling anything hot to Host RAM pays a 25× bandwidth penalty. Now compare that 96 GB VRAM ceiling against popular open models on the right: Qwen-27B fits (~54 GB), Qwen-72B BF16 (~144 GB) doesn't fit without 4-bit (~40 GB), Frontier 671B MoE (~670 GB) is 7× too big, and Qwen3.8-Flash-Next (512-expert MoE) takes ~280+ GB in BF16. Even in Intel 4-bit AutoRound, Flash-Next takes ~74 GB of GPU VRAM plus ~94 GB of per-layer embeddings in Host RAM — leaving barely ~11–14 GB for KV cache across 110 games.">
       <div class="slide-inner">
         <div class="slide-head">
-          <div class="kicker blue"><span class="dot"></span>The Starting Constraint · Before Any Optimization</div>
-          <h2 class="slide-title">What's in the box — and how big are frontier open models?</h2>
-          <p class="slide-sub">Every team starts with 96 GB of GPU VRAM and ~177 GB of Host RAM. Strong models alone consume almost the entire card before a single game begins.</p>
+          <div class="kicker"><span class="dot"></span>The Starting Constraint · Capacity &amp; Bandwidth</div>
+          <h2 class="slide-title">Hardware budget: capacity, bandwidth, and model sizes</h2>
+          <p class="slide-sub">Two walls govern everything: <strong>96 GB of GPU VRAM</strong> and <strong>memory bandwidth</strong> (~1.54 TB/s on GPU vs. ~60 GB/s across PCIe).</p>
         </div>
 
         <div class="slide-body">
           <div class="grid-2-wide-right">
-            <div class="col">
-              <div class="card" style="flex: 1; gap: 10px;">
-                <div class="card-label">Raw Kaggle Hardware Budget</div>
+            <div class="col" style="gap: 8px;">
+              <div class="card" style="flex: 1; gap: 8px; justify-content: space-between;">
+                <div class="card-label" style="margin-bottom: 0;">Raw Kaggle Box · 9 Hours · 110 Games</div>
                 <div class="hw-spec vram">
-                  <div class="hw-k">GPU VRAM (Fast HBM · ~1.54 TB/s)</div>
-                  <div class="hw-v">96 GB</div>
-                  <div class="hw-s">1× NVIDIA RTX PRO 6000 Blackwell (~95 GiB usable). Must hold weights + draft + KV cache + activations.</div>
+                  <div class="hw-k">GPU VRAM · 1× RTX PRO 6000 Blackwell</div>
+                  <div class="hw-v">96 GB <span style="font-size:0.62em; font-weight:600; color:var(--ink-2);">@ ~1.54 TB/s</span></div>
+                  <div class="hw-s">~95 GiB usable. Reading ~20 GB of experts/step hits 92% of HBM bandwidth.</div>
                 </div>
                 <div class="hw-spec ram">
-                  <div class="hw-k">Host CPU RAM (Over PCIe)</div>
-                  <div class="hw-v">~177 GB</div>
-                  <div class="hw-s">Pinned host memory. Holds offloaded embedding tables (~94 GB for Flash-Next), Python sandboxes, or KV spill.</div>
+                  <div class="hw-k">Host CPU RAM · Over PCIe</div>
+                  <div class="hw-v">~177 GB <span style="font-size:0.62em; font-weight:600; color:var(--ink-2);">@ ~50–64 GB/s</span></div>
+                  <div class="hw-s">Holds ~94 GB Flash-Next embeddings, Python sandboxes, or KV spill.</div>
                 </div>
-                <div class="hw-spec">
-                  <div class="hw-k">Wall Clock &amp; Concurrency</div>
-                  <div class="hw-v">9 Hours · 110 Games</div>
-                  <div class="hw-s">Offline container, no internet. ~5 min/game if run serially — must batch many games in parallel.</div>
+                <div class="bw-box">
+                  <div class="card-label" style="margin-bottom: 0;">Bandwidth Restriction (~25× Gap)</div>
+                  <div class="bw-row">
+                    <div class="bw-meta"><span>GPU VRAM (HBM/GDDR7)</span><span>1,540 GB/s</span></div>
+                    <div class="bw-track"><div class="bw-fill" style="width:100%; background:#2a78d6;"></div></div>
+                  </div>
+                  <div class="bw-row">
+                    <div class="bw-meta"><span>Host RAM / PCIe Gen5</span><span style="color:#b8461a;">~60 GB/s (25× slower)</span></div>
+                    <div class="bw-track"><div class="bw-fill" style="width:4.5%; background:#eb6834;"></div></div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -177,137 +183,49 @@
             </div>
           </div>
 
-          <div class="callout orange" style="padding: 9px 14px;">
-            <strong>The immediate squeeze:</strong> <code>Qwen3.8-Flash-Next</code> (Intel 4-bit AutoRound) is the best open model that fits — yet out of the box its weights take <strong>~70–76 GB of VRAM</strong> (plus <strong>~94 GB</strong> in Host RAM), leaving barely <strong>11–14 GB</strong> for KV cache across 110 games.
+          <div class="callout orange" style="padding: 8px 14px;">
+            <strong>Double bottleneck:</strong> <code>Qwen3.8-Flash-Next</code> (4-bit) eats <strong>~74 GB of GPU VRAM</strong> (leaving only ~11–14 GB for KV cache across 110 games), while GPU bandwidth (<strong>1.54 TB/s</strong>) limits how fast each decode step can read experts.
           </div>
         </div>
       </div>
     </section>
 
     <!-- ============================================================ -->
-    <!-- SLIDE 4 · ACT I: THE BASIC GAME-PLAYING HARNESS              -->
+    <!-- SLIDE 4 · ACT I: CONTEXT OVERFLOW, TRIMMING & SWAPPING VIDEO -->
     <!-- ============================================================ -->
-    <section class="slide" data-section="Act I · Harness" data-title="Part 1: The Game-Playing Harness" data-time="3:00 – 4:15"
-      data-notes="Act 1 starts with the harness — the machinery between the model and the game. We built on Tufa Labs' tool-using harness and Daniel Franzen's Oct 1 Milestone 2 notebook. Each turn, the 64×64 board is rendered at 8× as a 512px image (256 image tokens), and the model writes Python in an isolated sandbox to act on the game. On top of that loop, four additions mattered most: (1) Harness-owned markdown notes surviving timeouts & trims (head+tail past 6k chars); (2) Goal-first framing on turn 1; (3) Checked play (run_checked halts a batch at the first unexpected board state) and check_rule against recorded transitions; (4) Temperature cooled to 0.5. But the hardest harness problem wasn't prompting — it was scheduling 110 long conversations through one card.">
+    <section class="slide" data-section="Act I · Context Overflow &amp; Swapping" data-title="Trimming &amp; Swapping: One Game, and All 32 Lanes" data-time="3:15 – 5:15"
+      data-notes="Here is the exact visualization from our Turducken write-up showing what happens inside one lane and across the whole card. Each game runs a simple Python observe-act loop with a persistent notes file. Watch the left side: Game 1 fills its 140k context window turn by turn. When it overflows 140k, to keep the KV cache small, we remove the initial turns (~first half), keep System + Notes + the recent ~52k, re-prefill the kept tail, and keep filling again! Now watch the right side: all 32 decode lanes step together (plus 2 admitted games running Python in the 9th column), backed by the 24 GB Host-RAM write-through copy and the 76-game priority queue. Because trimming invalidates the prefix anyway, that exact overflow moment is when a lane can swap to a waiting game for free (swap, swap, swap). Briefly note KV Splicing: instead of re-prefilling the kept 52k, you can push those surviving KV blocks straight up in VRAM with zero prefill — super clean in theory, though lossy in practice (lost 3/3 on Kaggle). Use Pause or 0.5× while narrating.">
       <div class="slide-inner">
-        <div class="slide-head">
-          <div class="kicker"><span class="dot"></span>Act I · The Game-Playing Harness</div>
-          <h2 class="slide-title">How one agent plays — and why 110 games create a scheduling crisis</h2>
-          <p class="slide-sub">Built on Tufa Labs' harness and Daniel Franzen's Milestone 2 notebook: each turn sees a 512 px board frame (256 tokens) and executes Python to probe the world.</p>
+        <div class="slide-head" style="margin-bottom: clamp(8px, 1.2vh, 14px);">
+          <div class="kicker"><span class="dot"></span>Act I · The Swapping Harness · Original Lane Visualization</div>
+          <h2 class="slide-title">When context overflows 140k: drop initial turns, swap/re-prefill, keep going</h2>
+          <p class="slide-sub">Left: one game fills its 140k window, drops the initial turns (~first half), re-reads ~52k, and keeps filling. Right: all 32 decode lanes, +2 Python slots, 24 GB RAM copy, and 76 queued games.</p>
         </div>
 
-        <div class="slide-body">
-          <div class="grid-4">
-            <div class="card accent-top">
-              <div class="card-label">1 · Persistent Memory</div>
-              <h3>Harness-Owned Notes</h3>
-              <p>One markdown <code>notes</code> file per game kept outside the disposable conversation. Survives Python timeouts, context trims, and swaps. Past 6,000 chars, shown as <strong>head + tail</strong> so early rules and latest clues both persist.</p>
-            </div>
-            <div class="card blue-top">
-              <div class="card-label">2 · Experimentation Tools</div>
-              <h3>Goal First &amp; Checked Play</h3>
-              <p>On turn 1 of every level, the agent writes what <em>"solved"</em> looks like before moving. <code>run_checked([(move, expect), ...])</code> halts at the first surprise; <code>check_rule()</code> tests hypotheses against recorded moves.</p>
-            </div>
-            <div class="card teal-top">
-              <div class="card-label">3 · Sampling &amp; Reliability</div>
-              <h3>Cooled Sampling &amp; Team Branches</h3>
-              <p>Temperature cooled <code>0.8 → 0.6 → 0.5</code> (<code>top-p 0.95</code>, <code>top-k 20</code>). Parallel branches also explored recoverable Python sandboxes (C5m), <code>GUIDE/WORKING</code> memory lifecycles, and parent-verified host execution receipts.</p>
-            </div>
-            <div class="card orange-top">
-              <div class="card-label">4 · The Bottleneck Ahead</div>
-              <h3>110 Conversations vs. 1 Card</h3>
-              <p>Every game quickly grows toward <strong>140k tokens</strong>, while a single GPU can only hold a handful of active KV caches at once. That forces the core harness mechanism: <strong>trimming, swapping, and re-prefilling</strong>.</p>
-            </div>
-          </div>
-
-          <div class="metric-row">
-            <div class="metric orange">
-              <div class="m-k">Trace Forensics · Where Score Went</div>
-              <div class="m-v">31 vs 7 pts</div>
-              <div class="m-s">Lost to uncleared levels vs move efficiency</div>
-            </div>
-            <div class="metric blue">
-              <div class="m-k">4× Clock Test (540 min)</div>
-              <div class="m-v">58 → 64 only</div>
-              <div class="m-s">Hard losses were stalls, not missing actions</div>
-            </div>
-            <div class="metric violet">
-              <div class="m-k">State Loops in Best Run</div>
-              <div class="m-v">35% of moves</div>
-              <div class="m-s">Revisited an earlier board state (~19 stuck L5+)</div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ============================================================ -->
-    <!-- SLIDE 5 · ANIMATED CONTEXT OVERFLOW: RE-PREFILL VS SPLICING  -->
-    <!-- ============================================================ -->
-    <section class="slide" data-section="Act I · Context Overflow &amp; Swapping" data-title="Overflow: Drop First Half, Re-Prefill (or Splice) &amp; Keep Filling" data-time="4:15 – 6:00"
-      data-notes="Here is the exact mechanism at the heart of the harness. Pre-filling or splicing happens whenever a game overflows the context window you set (140k). When it overflows, to keep the KV cache small, you have to shrink it somehow: we drop the initial turns (~first half), keeping System + Notes + the recent tail (~52k), and then keep filling the window back up again! In Standard mode (what shipped), dropping the initial turns shifts the prefix, so the GPU re-prefills the kept 52k tail from scratch (~340 trims/run = half of prompt tokens, 8% of clock) — and because the old KV cache is already cold right at that overflow boundary, that's also the one free moment to swap the GPU slot with a waiting game from the 110-game queue! Now toggle 'KV Splicing': instead of re-prefilling, you drop the initial KV blocks and push the surviving tail's KV cache straight up in place (0 ms prefill!) and keep filling immediately. Super appealing in theory — though lossy RoPE/state shift made it lose 3/3 on Kaggle.">
-      <div class="slide-inner">
-        <div class="slide-head">
-          <div class="kicker blue"><span class="dot"></span>Act I · Context Overflow &amp; Swapping · Live Animation</div>
-          <h2 class="slide-title">When context overflows: drop initial turns, re-prefill (or splice), keep filling</h2>
-          <p class="slide-sub">To keep the KV cache bounded, overflowing a game's window removes the initial turns (~first half) so it can shrink and keep filling again.</p>
-        </div>
-
-        <div class="slide-body">
-          <div class="anim-shell">
-            <div class="anim-toolbar">
-              <div class="seg-toggle" id="swapModeToggle">
-                <button type="button" class="seg-btn active" data-mode="swap">Standard: Drop First Half → Re-Prefill → Keep Filling</button>
-                <button type="button" class="seg-btn good" data-mode="splice">Shortcut: Drop First Half → KV Splice ↑ → Keep Filling</button>
-              </div>
+        <div class="slide-body" style="gap: 10px;">
+          <div class="video-stage">
+            <div class="video-bar">
+              <span class="mono" style="font-size:11.5px; color:var(--ink-2); font-weight:600;">Original Turducken animation · 140k window · ~52k kept · 32 decode lanes + 2 Python · 76 queued</span>
               <div style="display:flex; align-items:center; gap:6px;">
-                <button type="button" class="hud-btn active" id="animPlayBtn">Pause</button>
-                <button type="button" class="hud-btn" id="animStepBtn">Step →</button>
+                <button type="button" class="hud-btn active" id="vidPlayBtn">Pause</button>
+                <button type="button" class="hud-btn" id="vidRestartBtn">Restart</button>
+                <button type="button" class="hud-btn" id="vidSpeedBtn">0.5×</button>
               </div>
             </div>
-
-            <div class="phase-strip" id="phaseStrip">
-              <button type="button" class="phase-pill active" data-phase="0"><strong>1. Overflow 140k</strong>Context hits window limit</button>
-              <button type="button" class="phase-pill" data-phase="1"><strong>2. Drop Initial Half</strong>Keep Notes + recent tail (52k)</button>
-              <button type="button" class="phase-pill" data-phase="2"><strong>3. Re-Prefill Tail</strong>Re-read 52k (or swap slot free)</button>
-              <button type="button" class="phase-pill" data-phase="3"><strong>4. Keep Filling</strong>Decode resumes → refills 140k</button>
-            </div>
-
-            <div class="anim-stage">
-              <!-- Active GPU Slots -->
-              <div class="gpu-box">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                  <span class="card-label" style="color:var(--c-decode); margin:0;">Active GPU Slots · KV Cache Window (140k max)</span>
-                  <span class="mono" style="font-size:10.5px; color:var(--muted);">Keep: Notes + ~52k recent tail</span>
-                </div>
-                <div id="gpuSlots" style="display:flex; flex-direction:column; gap:8px; flex:1; justify-content:center;"></div>
-                <div class="mono" style="font-size:11px; color:var(--ink-2); background:#fff; border:1px solid var(--line); border-radius:7px; padding:6px 10px;" id="animCaption"></div>
-              </div>
-
-              <!-- Swap Bridge -->
-              <div class="swap-bridge">
-                <div class="swap-badge" id="bridgeOut">FREE SWAP<br>AT TRIM</div>
-                <div style="font:700 18px var(--mono); color:var(--muted);">⇄</div>
-                <div class="swap-badge" id="bridgeIn">NEXT GAME<br>FROM QUEUE</div>
-              </div>
-
-              <!-- Waiting Queue + Host RAM -->
-              <div class="queue-box">
-                <div class="card-label" style="margin:0;">Swapping Queue (110 Total Games)</div>
-                <div class="q-list" id="queueList"></div>
-                <div class="mono" style="font-size:10.5px; color:#0f6848; background:var(--c-reread-soft); border:1px solid #96dec2; border-radius:6px; padding:6px 8px;">
-                  <strong>24 GB Host-RAM Copy:</strong> write-through cache drops surprise evictions <code>9 → 0</code>.
-                </div>
-              </div>
+            <div class="video-wrap">
+              <video id="trimSwapVideo" autoplay loop muted playsinline poster="assets/trim-swap-still.png">
+                <source src="assets/trim-swap.webm" type="video/webm">
+              </video>
+              <img class="print-still" src="assets/trim-swap-still.png" alt="Trimming and swapping: one game and all 32 lanes">
             </div>
           </div>
 
           <div class="grid-2" style="flex: 0 0 auto;">
             <div class="callout" style="padding: 8px 13px;">
-              <strong>Why swap right at overflow?</strong> Dropping the initial turns breaks the prefix anyway — so yielding the slot to a waiting game costs <em>zero</em> extra cache misses (<code>swap, swap, swap</code>).
+              <strong>Overflow → Trim → Swap:</strong> Dropping initial turns (~first half) keeps KV bounded (~340 trims/run = 8% of clock) and creates the one <em>free</em> moment to swap a lane to a queued game. <strong>Notes</strong> survive every trim &amp; swap.
             </div>
             <div class="callout orange" style="padding: 8px 13px;">
-              <strong>KV Splicing shortcut:</strong> Pushing the surviving 52k KV blocks straight up skips re-prefill completely — fast in theory, but lossy RoPE/state shift lost <strong>3/3</strong> on Kaggle.
+              <strong>What about KV Splicing?</strong> Instead of re-prefilling the kept 52k, splicing pushes those surviving KV blocks straight up in place (<code>0 ms</code> prefill) — attractive in theory, but lossy (lost <strong>3/3</strong> on Kaggle).
             </div>
           </div>
         </div>
@@ -989,7 +907,7 @@
       <button type="button" class="hud-btn" id="btnOverview" title="Slide overview (G)">Slides <code>G</code></button>
       <button type="button" class="hud-btn" id="btnFullscreen" title="Fullscreen (F)">Full <code>F</code></button>
       <button type="button" class="hud-btn" id="btnPrev" aria-label="Previous slide">←</button>
-      <span class="hud-counter" id="hudCounter">01 / 17</span>
+      <span class="hud-counter" id="hudCounter">01 / 16</span>
       <button type="button" class="hud-btn" id="btnNext" aria-label="Next slide">→</button>
     </div>
   </footer>

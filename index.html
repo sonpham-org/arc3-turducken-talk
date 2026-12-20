@@ -234,7 +234,7 @@
         <div class="slide-body">
           <div class="grid-2-wide-right">
             <div class="col" style="gap: 8px;">
-              <div class="card" style="flex: 1; gap: 8px; justify-content: space-between;">
+              <div class="card" style="flex: 1; gap: 10px; justify-content: flex-start;">
                 <div class="card-label" style="margin-bottom: 0;">Raw Kaggle Box · 9 Hours · 110 Games</div>
                 <div class="hw-spec vram">
                   <div class="hw-k">GPU VRAM · 1× RTX PRO 6000 Blackwell</div>
@@ -242,9 +242,9 @@
                   <div class="hw-s">~95 GiB usable. Reading ~20 GB of experts/step hits 92% of HBM bandwidth.</div>
                 </div>
                 <div class="hw-spec ram">
-                  <div class="hw-k">Host CPU RAM · Over PCIe</div>
-                  <div class="hw-v">~177 GB <span style="font-size:0.62em; font-weight:600; color:var(--ink-2);">@ ~50–64 GB/s</span></div>
-                  <div class="hw-s">Holds ~94 GB Flash-Next embeddings, Python sandboxes, or KV spill.</div>
+                  <div class="hw-k">Host CPU &amp; RAM · Over PCIe</div>
+                  <div class="hw-v">~177 GB · 48 cores <span style="font-size:0.58em; font-weight:600; color:var(--ink-2);">@ ~60 GB/s</span></div>
+                  <div class="hw-s">48 CPU cores drive Python sandboxes, image encoding &amp; ~94 GB Flash-Next embeddings.</div>
                 </div>
                 <div class="bw-box">
                   <div class="card-label" style="margin-bottom: 0;">Bandwidth Restriction (~25× Gap)</div>
@@ -343,7 +343,7 @@
             </div>
 
             <!-- Right: Clickable feature breakdown linked to the prompt -->
-            <div class="col" style="justify-content: space-between;" id="promptFeatList">
+            <div class="col" style="justify-content: flex-start; gap: 10px;" id="promptFeatList">
               <button type="button" class="feat-btn active" data-target="vision">
                 <div class="fb-k">1 · Observation Loop</div>
                 <h3>512 px Frame + Diff Image First</h3>
@@ -403,7 +403,7 @@
             </div>
 
             <!-- Right: Clean structured explanation of Trimming, Swapping & Splicing -->
-            <div class="col" style="justify-content: space-between;">
+            <div class="col" style="justify-content: flex-start; gap: 10px;">
               <div class="step-card">
                 <div class="sc-k">1 · Fill to Window Limit</div>
                 <h3>Turns stack under pinned <code>system prompt</code> + <code>notes</code></h3>
@@ -699,7 +699,7 @@
 
         <div class="slide-body">
           <div class="grid-2">
-            <div class="card" style="justify-content: space-between;">
+            <div class="card" style="justify-content: flex-start; gap: 10px;">
               <div>
                 <div class="card-label">All Eight Training Campaigns</div>
                 <table class="data-table">

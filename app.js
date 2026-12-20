@@ -1,12 +1,29 @@
 /* ==========================================================================
-   Stuffing the Turducken — Slide Engine, Data & Interactive SVG Visuals
-   All numbers verbatim from docs/writeups/turducken/charts/original/source-data.json
+   ARC-AGI-3 · Team Turducken — Slide Engine, Animations & Interactive Charts
+   All benchmark data verbatim from docs/writeups/turducken/charts/original/source-data.json
    ========================================================================== */
 
 (() => {
   "use strict";
 
+  const OFFICIAL_GAMES_25 = [
+    "ar25", "bp35", "cd82", "cn04", "dc22",
+    "ft09", "g50t", "ka59", "lf52", "lp85",
+    "ls20", "m0r0", "r11l", "re86", "s5i5",
+    "sb26", "sc25", "sk48", "sp80", "su15",
+    "tn36", "tr87", "tu93", "vc33", "wa30"
+  ];
+
   const DATA = {
+    MODEL_SIZES: [
+      { name: "Qwen-27B dense (BF16)", sub: "Early ARC-3 baseline · weaker on L5+", gb: 54, host: 0, fits: true, note: "54 GB VRAM (~41 GB left for KV)" },
+      { name: "Qwen-72B dense (4-bit)", sub: "Compressed dense flagship", gb: 40, host: 0, fits: true, note: "40 GB VRAM (~55 GB left for KV)" },
+      { name: "Qwen-72B dense (BF16)", sub: "Full-precision 72B dense", gb: 144, host: 0, fits: false, note: "144 GB — 1.5× over 96 GB card" },
+      { name: "Qwen3.8-Flash-Next (4-bit AutoRound)", sub: "Our competition model · 512-expert MoE", gb: 74, host: 94, fits: true, highlight: true, note: "~74 GB GPU + ~94 GB Host RAM (PLE)" },
+      { name: "Qwen3.8-Flash-Next (BF16)", sub: "Unquantized 512-expert MoE", gb: 280, host: 94, fits: false, clip: true, note: "~280+ GB GPU — won't fit on 1 card" },
+      { name: "Frontier 671B MoE (FP8)", sub: "DeepSeek-class open frontier", gb: 670, host: 0, fits: false, clip: true, note: "~670 GB — 7× larger than 1 card" }
+    ],
+
     LADDER: [
       { d: "22 Sep", n: "vLLM, no drafting", tok: 296, lanes: 7 },
       { d: "1 Oct", n: "Daniel's notebook", tok: 605, lanes: 10 },
@@ -93,7 +110,7 @@
     ],
 
     MEM: [
-      { d: "22 Sep", n: "vLLM", p: [76.0, 0, 13.76, 0, 5.21], kv: "984k", lanes: 7 },
+      { d: "22 Sep", n: "vLLM (as-is)", p: [76.0, 0, 13.76, 0, 5.21], kv: "984k", lanes: 7 },
       { d: "3 Oct", n: "SGLang + draft", p: [69.85, 4.75, 11.58, 3.40, 5.39], kv: "1.01M", lanes: 10 },
       { d: "11 Oct", n: "1/5 experts cut", p: [54.29, 5.19, 17.76, 9.58, 8.15], kv: "2.76M", lanes: 24 },
       { d: "11 Oct", n: "1/3 experts cut", p: [46.21, 5.89, 22.36, 11.81, 8.70], kv: "3.47M", lanes: 32 },
@@ -122,7 +139,7 @@
 
     THINK: [
       { label: "8-bit Mamba states", dx: -19.3, dy: -0.5, note: "961/778 vs 1,044/1,111 tok/move; board 60.2 vs 60.7", anchor: "end", ox: -10, oy: -10 },
-      { label: "3-bit + 8-bit states", dx: -36.9, dy: -5.9, note: "639/769 vs 1,056/1,177 tok/move; board 45.4/43.8 vs 51.9/49.0", anchor: "middle", ox: -22, oy: -14 },
+      { label: "3-bit + 8-bit states", dx: -36.9, dy: -5.9, note: "639/769 vs 1,056/1,177 tok/move; board 45.4/43.8 vs 51.9/49.0", anchor: "start", ox: -14, oy: -16 },
       { label: "RL5 (3 waves)", dx: -47.3, dy: -22.0, note: "median reply 2,657 → 1,401 tok; 32-game 51.5 → 29.5", anchor: "start", ox: 12, oy: 4 },
       { label: "3-bit + corrector LoRA", dx: 45.0, dy: -8.8, note: "1,514/1,659 vs 1,037/1,151 tok/move; board 40.2/43.1 vs 51.9/49.0", anchor: "end", ox: -10, oy: 20 },
       { label: "3-bit + corrector (med)", dx: 50.8, dy: -8.6, note: "1,592/1,707 vs 1,037/1,151 tok/move; board 40.4/43.3 vs 51.9/49.0", anchor: "end", ox: -4, oy: -18 }
@@ -175,7 +192,7 @@
   };
 
   /* ------------------------------------------------------------------------
-     Tooltip Helper
+     Tooltip & SVG Helpers
      ------------------------------------------------------------------------ */
   const tip = document.getElementById("chartTooltip");
   function showTip(evt, html) {
@@ -196,16 +213,12 @@
   function hideTip() {
     tip.classList.remove("show");
   }
-
   function svgEl(tag, attrs = {}, text = null) {
     const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
-    for (const [k, v] of Object.entries(attrs)) {
-      el.setAttribute(k, String(v));
-    }
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
     if (text !== null) el.textContent = text;
     return el;
   }
-
   function bindTip(el, html) {
     el.style.cursor = "pointer";
     el.addEventListener("mouseenter", (e) => showTip(e, html));
@@ -214,97 +227,338 @@
   }
 
   /* ------------------------------------------------------------------------
-     Interactive #1 · Slide 2: 3-Layer Turducken Stack
+     Slide 2: 5×5 Real Official Game Thumbnails + 55 Public / 55 Private Grids
      ------------------------------------------------------------------------ */
-  function initTurduckenStack() {
-    const stack = document.getElementById("turduckenStack");
-    const detail = document.getElementById("turduckenDetail");
-    if (!stack || !detail) return;
-    const copy = {
-      turkey: "<strong>Turkey impact:</strong> Cut wall-clock per 1k tokens from <code>1,653 ms → 465 ms</code> (−72%), scaled live decoding from <code>10 → 32 games</code>, and climbed from <code>28.94 → 56.02</code> on Kaggle.",
-      duck: "<strong>Duck foundation:</strong> Daniel Franzen shared his Oct 1 Milestone 2 notebook (<code>605 tok/s</code>, <code>10 lanes</code>, <code>Qwen3.8-Flash-Next</code> W4A16 + SGLang MTP drafting) — our jump from 18.99 to 28.94 started here.",
-      chicken: "<strong>Chicken core:</strong> Tufa Labs' June 30 milestone-winning tool-using loop over TAAF gave the agent a clean Python + visual-frame experiment cycle for rule discovery."
-    };
-    stack.querySelectorAll(".nest-layer").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        stack.querySelectorAll(".nest-layer").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        detail.innerHTML = copy[btn.dataset.layer] || "";
+  function renderGameSplit() {
+    const train = document.getElementById("trainGrid25");
+    const pub = document.getElementById("pubGrid55");
+    const priv = document.getElementById("privGrid55");
+    if (train) {
+      train.innerHTML = "";
+      OFFICIAL_GAMES_25.forEach((code) => {
+        const tile = document.createElement("div");
+        tile.className = "game-tile";
+        tile.title = `Official ARC-AGI-3 game: ${code}`;
+        tile.innerHTML = `<img src="assets/games/${code}.png" alt="ARC-AGI-3 game ${code}" loading="eager"><span class="gt-code">${code}</span>`;
+        train.appendChild(tile);
       });
-    });
+    }
+    if (pub) {
+      pub.innerHTML = "";
+      for (let i = 1; i <= 55; i++) {
+        const t = document.createElement("div");
+        t.className = "m-tile pub";
+        t.textContent = i <= 9 ? `P0${i}` : `P${i}`;
+        pub.appendChild(t);
+      }
+    }
+    if (priv) {
+      priv.innerHTML = "";
+      for (let i = 1; i <= 55; i++) {
+        const t = document.createElement("div");
+        t.className = "m-tile priv";
+        t.textContent = "?";
+        priv.appendChild(t);
+      }
+    }
   }
 
   /* ------------------------------------------------------------------------
-     Interactive #2 · Slide 6: Trim / Swap / Wipe Context Stepper
+     Slide 3: Popular Open Model Weight Footprints vs 96 GB GPU VRAM Ceiling
      ------------------------------------------------------------------------ */
-  function initCtxStepper() {
-    const cards = document.getElementById("ctxCards");
-    const bar = document.getElementById("ctxBar");
-    const title = document.getElementById("ctxVizTitle");
-    const note = document.getElementById("ctxVizNote");
-    if (!cards || !bar) return;
+  function renderModelSizes() {
+    const wrap = document.getElementById("chartModelSizes");
+    if (!wrap) return;
+    wrap.innerHTML = "";
 
-    const states = {
-      trim: {
-        title: "TRIM · Prompt hits 140k → drop oldest ~88k, re-read 52k tail + notes",
-        note: "Half of all prompt tokens come from trims (~340 trims/run × ~46k tok), yet trims consume only 8% of the 9-hour clock.",
-        segs: [
-          { w: 12, bg: "#2b8a3e", fg: "#fff", txt: "Sys + Notes" },
-          { w: 48, bg: "#fdeee7", fg: "#b8461a", txt: "Dropped ~88k old turns", border: "1.5px dashed #eb6834" },
-          { w: 32, bg: "#2a78d6", fg: "#fff", txt: "Kept 52k (re-read cleanly)" },
-          { w: 8, bg: "#eceee7", fg: "#434a52", txt: "Free" }
-        ]
-      },
-      swap: {
-        title: "SWAP · Trimmed game yields slot for free → 1 of 76 queued games rotates in",
-        note: "A game only yields its slot right after a trim when its old KV cache is already cold — zero wasted cache! 24 GB RAM write-through copy cut surprise evictions from 9 → 0.",
-        segs: [
-          { w: 12, bg: "#2b8a3e", fg: "#fff", txt: "Sys + Notes" },
-          { w: 34, bg: "#1baf7a", fg: "#fff", txt: "New/Resuming Game (34 active slots)" },
-          { w: 24, bg: "#e6f7f0", fg: "#0f6848", txt: "24 GB Host-RAM Copy", border: "1.5px solid #1baf7a" },
-          { w: 30, bg: "#eceee7", fg: "#434a52", txt: "76 Games in Priority Queue" }
-        ]
-      },
-      wipe: {
-        title: "WIPE (Fresh Eyes) · 120k tokens stuck on 1 level → ≤400-word handover, clear thread",
-        note: "Breaks repetitive tunnel vision (35% of moves revisited old states) while keeping board state, level progress, and harness notes intact. Capped at 3 wipes per level.",
-        segs: [
-          { w: 14, bg: "#2b8a3e", fg: "#fff", txt: "Sys + Notes" },
-          { w: 16, bg: "#6250d6", fg: "#fff", txt: "≤400w Handover" },
-          { w: 70, bg: "#efedfc", fg: "#4b3cb8", txt: "Cleared stale thread (120k stuck tokens wiped) — fresh start on same board", border: "1.5px dashed #6250d6" }
-        ]
+    const W = 700, H = 370;
+    const padL = 215, padR = 115, padT = 30, padB = 34;
+    const maxScale = 220; // visual cap; clipped bars show true GB with →
+    const wOf = (gb) => (Math.min(gb, maxScale) / maxScale) * (W - padL - padR);
+    const rowH = (H - padT - padB) / DATA.MODEL_SIZES.length;
+
+    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "xMidYMid meet" });
+
+    // Subtle shaded "Fits on 96 GB GPU" zone
+    svg.appendChild(svgEl("rect", {
+      x: padL, y: padT, width: wOf(96), height: H - padT - padB,
+      fill: "#eaf5ec", opacity: 0.55
+    }));
+
+    // X ticks
+    [0, 48, 96, 150, 200].forEach((t) => {
+      const x = padL + wOf(t);
+      const isLimit = t === 96;
+      svg.appendChild(svgEl("line", {
+        x1: x, y1: padT - 4, x2: x, y2: H - padB,
+        stroke: isLimit ? "#c04016" : "#dfe3dc",
+        "stroke-width": isLimit ? 2.2 : 1,
+        "stroke-dasharray": isLimit ? "5 3" : t ? "3 3" : "none"
+      }));
+      svg.appendChild(svgEl("text", {
+        x, y: H - 10, "text-anchor": "middle",
+        fill: isLimit ? "#c04016" : "#767e86",
+        "font-family": "JetBrains Mono, monospace", "font-size": isLimit ? 11.5 : 10.5, "font-weight": isLimit ? 700 : 500
+      }, isLimit ? "96 GB GPU" : `${t} GB`));
+    });
+
+    svg.appendChild(svgEl("text", {
+      x: padL + wOf(96), y: padT - 11, "text-anchor": "middle",
+      fill: "#c04016", "font-family": "JetBrains Mono, monospace", "font-size": 10.5, "font-weight": 700
+    }, "▼ 96 GB VRAM LIMIT"));
+
+    DATA.MODEL_SIZES.forEach((m, i) => {
+      const y = padT + i * rowH;
+      const bh = 24;
+      const by = y + (rowH - bh) / 2;
+      const g = svgEl("g");
+
+      if (m.highlight) {
+        g.appendChild(svgEl("rect", {
+          x: 4, y: y + 2, width: W - 8, height: rowH - 4, rx: 6,
+          fill: "#e8f1fc", stroke: "#8fbcf0", "stroke-width": 1
+        }));
       }
-    };
 
-    function render(mode) {
-      const s = states[mode];
-      title.textContent = s.title;
-      note.textContent = s.note;
-      bar.innerHTML = "";
-      s.segs.forEach((seg) => {
-        const d = document.createElement("div");
-        d.className = "ctx-seg";
-        d.style.width = `${seg.w}%`;
-        d.style.background = seg.bg;
-        d.style.color = seg.fg;
-        if (seg.border) d.style.border = seg.border;
-        d.textContent = seg.txt;
-        bar.appendChild(d);
+      g.appendChild(svgEl("text", {
+        x: padL - 10, y: by + 10, "text-anchor": "end",
+        fill: m.highlight ? "#15498a" : "#14171a",
+        "font-family": "Inter, sans-serif", "font-size": 11.8, "font-weight": m.highlight ? 700 : 600
+      }, m.name));
+      g.appendChild(svgEl("text", {
+        x: padL - 10, y: by + 23, "text-anchor": "end",
+        fill: "#767e86", "font-family": "Inter, sans-serif", "font-size": 10
+      }, m.sub));
+
+      const bw = wOf(m.gb);
+      const fill = m.fits ? (m.highlight ? "#2a78d6" : "#629ee6") : "#eb6834";
+      g.appendChild(svgEl("rect", { x: padL, y: by, width: bw, height: bh, rx: 4, fill }));
+
+      // If Flash-Next 4-bit has 94 GB Host RAM offload, draw a subtle stacked green segment next to label or pill
+      if (m.host > 0 && m.fits) {
+        const hw = Math.min(wOf(m.host), (W - padR - 4) - (padL + bw + 4));
+        g.appendChild(svgEl("rect", {
+          x: padL + bw + 3, y: by + 3, width: hw, height: bh - 6, rx: 3,
+          fill: "#1baf7a", opacity: 0.85
+        }));
+        g.appendChild(svgEl("text", {
+          x: padL + bw + 3 + hw / 2, y: by + bh / 2 + 3.5, "text-anchor": "middle",
+          fill: "#ffffff", "font-family": "JetBrains Mono, monospace", "font-size": 9.8, "font-weight": 700
+        }, "+94 GB Host RAM (PLE)"));
+        g.appendChild(svgEl("text", {
+          x: padL + bw / 2, y: by + bh / 2 + 4, "text-anchor": "middle",
+          fill: "#ffffff", "font-family": "JetBrains Mono, monospace", "font-size": 10.5, "font-weight": 700
+        }, "~74 GB GPU"));
+      } else {
+        const lbl = m.clip ? `~${m.gb} GB →` : `${m.gb} GB`;
+        g.appendChild(svgEl("text", {
+          x: padL + bw + 7, y: by + bh / 2 + 4,
+          fill: m.fits ? "#14171a" : "#b8461a",
+          "font-family": "JetBrains Mono, monospace", "font-size": 11.2, "font-weight": 700
+        }, lbl));
+      }
+
+      bindTip(g, `<b>${m.name}</b><br>${m.note}<span class="tt-sub">${m.sub}</span>`);
+      svg.appendChild(g);
+    });
+
+    wrap.appendChild(svg);
+  }
+
+  /* ------------------------------------------------------------------------
+     Slide 5: Live Animated Swap / Trim / Re-Prefill + KV Splicing Visualizer
+     ------------------------------------------------------------------------ */
+  let swapAnimTimer = null;
+  let swapPlaying = true;
+  let swapMode = "swap"; // "swap" | "splice"
+  let swapPhase = 0;     // 0..3
+  let swapCycle = 0;     // increments after each swap to show game rotation
+
+  function initSwapAnimator() {
+    const modeToggle = document.getElementById("swapModeToggle");
+    const playBtn = document.getElementById("animPlayBtn");
+    const stepBtn = document.getElementById("animStepBtn");
+    const phaseStrip = document.getElementById("phaseStrip");
+    const slotsEl = document.getElementById("gpuSlots");
+    const queueEl = document.getElementById("queueList");
+    const captionEl = document.getElementById("animCaption");
+    const bridgeOut = document.getElementById("bridgeOut");
+    const bridgeIn = document.getElementById("bridgeIn");
+    if (!slotsEl) return;
+
+    function updatePhaseLabels() {
+      const labels = swapMode === "swap"
+        ? [
+            ["1. Decode", "Fill active slots toward 140k"],
+            ["2. Trim @ 140k", "Drop middle, keep last 52k"],
+            ["3. Swap Slot", "Yield cold slot to queue"],
+            ["4. Re-Prefill", "Incoming game reads 52k"]
+          ]
+        : [
+            ["1. Decode", "Fill active slots toward 140k"],
+            ["2. Drop Middle", "Evict oldest ~88k KV blocks"],
+            ["3. Splice KV Up", "Shift 52k KV in place (0 prefill)"],
+            ["4. Keep Going", "Resume immediately (lossy)"]
+          ];
+      phaseStrip.querySelectorAll(".phase-pill").forEach((pill, i) => {
+        pill.innerHTML = `<strong>${labels[i][0]}</strong>${labels[i][1]}`;
+        pill.classList.toggle("active", i === swapPhase);
       });
     }
 
-    cards.querySelectorAll(".ctx-card").forEach((btn) => {
+    function renderFrame() {
+      updatePhaseLabels();
+      const gA = 1 + (swapCycle % 6);
+      const gNext = 35 + (swapCycle % 6);
+      const pad = (n) => (n < 10 ? `0${n}` : `${n}`);
+
+      // Build 3 visible active slots representing the GPU's active lanes
+      let slot1;
+      if (swapMode === "swap") {
+        if (swapPhase === 0) {
+          slot1 = { id: `Game #${pad(gA)}`, sub: "Slot 1", sys: 12, old: 54, tail: 34, oldCls: "", tailCls: "", state: "140k FULL", stateCls: "hot" };
+        } else if (swapPhase === 1) {
+          slot1 = { id: `Game #${pad(gA)}`, sub: "Slot 1", sys: 12, old: 54, tail: 34, oldCls: "dropping", tailCls: "", state: "TRIM → 52k", stateCls: "hot" };
+        } else if (swapPhase === 2) {
+          slot1 = { id: `Game #${pad(gNext)}`, sub: "Slot 1", sys: 12, old: 0, tail: 0, oldCls: "", tailCls: "", state: "SWAPPED IN", stateCls: "blue" };
+        } else {
+          slot1 = { id: `Game #${pad(gNext)}`, sub: "Slot 1", sys: 12, old: 0, tail: 38, oldCls: "", tailCls: "reread", state: "RE-PREFILL 52k", stateCls: "hot" };
+        }
+      } else {
+        if (swapPhase === 0) {
+          slot1 = { id: `Game #${pad(gA)}`, sub: "Slot 1", sys: 12, old: 54, tail: 34, oldCls: "", tailCls: "", state: "140k FULL", stateCls: "hot" };
+        } else if (swapPhase === 1) {
+          slot1 = { id: `Game #${pad(gA)}`, sub: "Slot 1", sys: 12, old: 54, tail: 34, oldCls: "dropping", tailCls: "", state: "DROP 88k", stateCls: "hot" };
+        } else if (swapPhase === 2) {
+          slot1 = { id: `Game #${pad(gA)}`, sub: "Slot 1", sys: 12, old: 0, tail: 36, oldCls: "", tailCls: "spliced", state: "SPLICED ↑", stateCls: "teal" };
+        } else {
+          slot1 = { id: `Game #${pad(gA)}`, sub: "Slot 1", sys: 12, old: 0, tail: 46, oldCls: "", tailCls: "spliced", state: "0ms PREFILL", stateCls: "teal" };
+        }
+      }
+
+      const slots = [
+        slot1,
+        { id: "Game #12", sub: "Slot 2", sys: 12, old: 36 + swapPhase * 3, tail: 26, oldCls: "", tailCls: "", state: `${94 + swapPhase * 4}k decode`, stateCls: "blue" },
+        { id: "Game #27", sub: "Slot 3", sys: 12, old: 22 + swapPhase * 3, tail: 24, oldCls: "", tailCls: "", state: `${74 + swapPhase * 4}k decode`, stateCls: "blue" }
+      ];
+
+      slotsEl.innerHTML = "";
+      slots.forEach((s) => {
+        const row = document.createElement("div");
+        row.className = "slot-row";
+        row.innerHTML = `
+          <div class="slot-id">${s.id}<small>${s.sub}</small></div>
+          <div class="slot-track">
+            <div class="slot-seg sys" style="width:${s.sys}%">Notes</div>
+            <div class="slot-seg old ${s.oldCls}" style="width:${s.old}%">${s.old >= 22 ? (s.oldCls ? "drop ~88k" : "old turns") : ""}</div>
+            <div class="slot-seg tail ${s.tailCls}" style="width:${s.tail}%">${s.tail >= 20 ? (s.tailCls === "reread" ? "re-prefill 52k" : s.tailCls === "spliced" ? "KV spliced ↑" : "last 52k") : ""}</div>
+          </div>
+          <div class="slot-state ${s.stateCls}">${s.state}</div>
+        `;
+        slotsEl.appendChild(row);
+      });
+
+      // Bridge highlights
+      bridgeOut.className = "swap-badge" + (swapMode === "swap" && swapPhase === 2 ? " active" : "");
+      bridgeIn.className = "swap-badge" + (swapMode === "swap" && (swapPhase === 2 || swapPhase === 3) ? " active" : swapMode === "splice" && swapPhase === 2 ? " splice-active" : "");
+      bridgeOut.innerHTML = swapMode === "swap" ? `OUT →<br>Game #${pad(gA)}` : "NO SWAP<br>IN-PLACE";
+      bridgeIn.innerHTML = swapMode === "swap" ? `← IN<br>Game #${pad(gNext)}` : "KV SHIFT<br>0ms PREFILL";
+
+      // Queue list
+      queueEl.innerHTML = "";
+      const qItems = swapMode === "swap" && swapPhase >= 2
+        ? [
+            { txt: `Game #${pad(gNext + 1)}`, badge: "next up", cls: "" },
+            { txt: `Game #${pad(gNext + 2)}`, badge: "52k kept", cls: "" },
+            { txt: `Game #${pad(gA)}`, badge: "re-queued", cls: "parked" },
+            { txt: "+ 73 more waiting", badge: "priority Q", cls: "" }
+          ]
+        : [
+            { txt: `Game #${pad(gNext)}`, badge: swapMode === "swap" && swapPhase === 1 ? "ready →" : "next up", cls: swapMode === "swap" && swapPhase === 1 ? "entering" : "" },
+            { txt: `Game #${pad(gNext + 1)}`, badge: "52k kept", cls: "" },
+            { txt: `Game #${pad(gNext + 2)}`, badge: "unstarted", cls: "" },
+            { txt: "+ 73 more waiting", badge: "priority Q", cls: "" }
+          ];
+      qItems.forEach((q) => {
+        const div = document.createElement("div");
+        div.className = `q-pill ${q.cls}`;
+        div.innerHTML = `<span>${q.txt}</span><span style="opacity:0.8">${q.badge}</span>`;
+        queueEl.appendChild(div);
+      });
+
+      // Live caption
+      const captions = swapMode === "swap"
+        ? [
+            `Phase 1/4 · Active lanes decode together. Game #${pad(gA)} reaches the 140k context limit.`,
+            `Phase 2/4 · Trim drops ~88k old turns, keeping System + Notes + last 52k. Its old KV prefix is now invalid anyway.`,
+            `Phase 3/4 · Swap is FREE right after a trim: Game #${pad(gA)} rejoins the queue and Game #${pad(gNext)} claims Slot 1.`,
+            `Phase 4/4 · Game #${pad(gNext)} re-prefills its kept 52k tokens (~340 trims/run = 50% of prompt tokens, 8% of wall clock).`
+          ]
+        : [
+            `Phase 1/4 · Active lanes decode together. Game #${pad(gA)} reaches the 140k context limit.`,
+            `Phase 2/4 · Instead of re-prefilling, drop the middle ~88k KV cache pages from VRAM.`,
+            `Phase 3/4 · KV Splicing shifts the surviving 52k KV blocks straight up next to System + Notes — 0 ms prefill!`,
+            `Phase 4/4 · Instant resume without re-reading — appealing in theory, but RoPE/state mismatch lost 3/3 on Kaggle.`
+          ];
+      captionEl.textContent = captions[swapPhase];
+    }
+
+    function advance() {
+      swapPhase = (swapPhase + 1) % 4;
+      if (swapPhase === 0) swapCycle++;
+      renderFrame();
+    }
+
+    function startTimer() {
+      stopTimer();
+      if (!swapPlaying) return;
+      swapAnimTimer = setInterval(() => {
+        if (current === 4) advance(); // Only animate when Slide 5 (index 4) is active
+      }, 2400);
+    }
+
+    function stopTimer() {
+      if (swapAnimTimer) { clearInterval(swapAnimTimer); swapAnimTimer = null; }
+    }
+
+    modeToggle.querySelectorAll(".seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
-        cards.querySelectorAll(".ctx-card").forEach((b) => b.classList.remove("active"));
+        modeToggle.querySelectorAll(".seg-btn").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
-        render(btn.dataset.mode);
+        swapMode = btn.dataset.mode;
+        swapPhase = 0;
+        renderFrame();
       });
     });
-    render("trim");
+
+    phaseStrip.querySelectorAll(".phase-pill").forEach((pill) => {
+      pill.addEventListener("click", () => {
+        swapPhase = parseInt(pill.dataset.phase, 10);
+        renderFrame();
+      });
+    });
+
+    playBtn.addEventListener("click", () => {
+      swapPlaying = !swapPlaying;
+      playBtn.textContent = swapPlaying ? "Pause" : "Play";
+      playBtn.classList.toggle("active", swapPlaying);
+      if (swapPlaying) startTimer(); else stopTimer();
+    });
+
+    stepBtn.addEventListener("click", () => {
+      swapPlaying = false;
+      playBtn.textContent = "Play";
+      playBtn.classList.remove("active");
+      stopTimer();
+      advance();
+    });
+
+    renderFrame();
+    startTimer();
   }
 
   /* ------------------------------------------------------------------------
-     Interactive #3 · Slide 7: One-Char Blank-Line Cache Bug Toggle
+     Slide 6: One-Char Blank-Line Cache Bug Toggle
      ------------------------------------------------------------------------ */
   function initCacheToggle() {
     const toggle = document.getElementById("cacheToggle");
@@ -357,7 +611,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     Interactive #4 · Slide 8: Board vs Kaggle Paired Delta Chart (DELTA2)
+     Slide 7: Board vs Kaggle Paired Delta Chart (DELTA2)
      ------------------------------------------------------------------------ */
   function renderDelta2(filter = "all") {
     const wrap = document.getElementById("chartDelta2");
@@ -379,7 +633,6 @@
     const minX = -12.5, maxX = 10.0;
     const xOf = (v) => padL + ((v - minX) / (maxX - minX)) * (W - padL - padR);
 
-    // Defs for arrow markers
     const defs = svgEl("defs");
     [["arr-blue", "#2a78d6"], ["arr-orange", "#eb6834"], ["arr-grey", "#858b91"]].forEach(([id, col]) => {
       const m = svgEl("marker", { id, viewBox: "0 0 10 10", refX: "8", refY: "5", markerWidth: "6", markerHeight: "6", orient: "auto-start-reverse" });
@@ -388,7 +641,6 @@
     });
     svg.appendChild(defs);
 
-    // Vertical grid lines
     [-12, -8, -4, 0, 4, 8].forEach((t) => {
       const x = xOf(t);
       svg.appendChild(svgEl("line", {
@@ -404,7 +656,6 @@
       }, t > 0 ? `+${t}` : String(t)));
     });
 
-    // Noise band around 0 (±1.9 board SD)
     svg.appendChild(svgEl("rect", {
       x: xOf(-1.9), y: padT - 4, width: xOf(1.9) - xOf(-1.9), height: H - padT - padB + 4,
       fill: "#14171a", opacity: 0.045
@@ -420,18 +671,11 @@
 
       const g = svgEl("g");
       if (isDisagree) {
-        g.appendChild(svgEl("rect", {
-          x: 4, y: y - rowH / 2 + 1, width: W - 8, height: rowH - 2, rx: 4,
-          fill: "#fdeee7", opacity: 0.72
-        }));
+        g.appendChild(svgEl("rect", { x: 4, y: y - rowH / 2 + 1, width: W - 8, height: rowH - 2, rx: 4, fill: "#fdeee7", opacity: 0.72 }));
       } else if (i % 2 === 1) {
-        g.appendChild(svgEl("rect", {
-          x: 4, y: y - rowH / 2 + 1, width: W - 8, height: rowH - 2, rx: 4,
-          fill: "#f7f8f5", opacity: 0.8
-        }));
+        g.appendChild(svgEl("rect", { x: 4, y: y - rowH / 2 + 1, width: W - 8, height: rowH - 2, rx: 4, fill: "#f7f8f5", opacity: 0.8 }));
       }
 
-      // Row label
       g.appendChild(svgEl("text", {
         x: padL - 12, y: y + 4, "text-anchor": "end",
         fill: isDisagree ? "#8a2f0e" : "#14171a",
@@ -442,18 +686,13 @@
       if (b !== null) {
         const xb = xOf(b);
         const dir = xk > xb ? 1 : -1;
-        const dist = Math.abs(xk - xb);
-        if (dist > 10) {
-          g.appendChild(svgEl("line", {
-            x1: xb + dir * 4, y1: y, x2: xk - dir * 8, y2: y,
-            stroke: color, "stroke-width": 2.2, "marker-end": marker
-          }));
+        if (Math.abs(xk - xb) > 10) {
+          g.appendChild(svgEl("line", { x1: xb + dir * 4, y1: y, x2: xk - dir * 8, y2: y, stroke: color, "stroke-width": 2.2, "marker-end": marker }));
         }
         g.appendChild(svgEl("circle", { cx: xb, cy: y, r: 4.5, fill: color }));
       }
       g.appendChild(svgEl("circle", { cx: xk, cy: y, r: 5.5, fill: "#ffffff", stroke: color, "stroke-width": 2.4 }));
 
-      // Right numeric summary
       const kStr = (k > 0 ? "+" : "") + k.toFixed(1);
       const bStr = b === null ? "n/a" : (b > 0 ? "+" : "") + b.toFixed(1);
       g.appendChild(svgEl("text", {
@@ -466,7 +705,6 @@
       svg.appendChild(g);
     });
 
-    // Bottom axis label
     svg.appendChild(svgEl("text", {
       x: xOf(0), y: H - 6, "text-anchor": "middle", fill: "#767e86",
       "font-family": "JetBrains Mono, monospace", "font-size": 10.5
@@ -476,15 +714,172 @@
   }
 
   /* ------------------------------------------------------------------------
-     Slide 9: Whole-Run Throughput Ladder (LADDER)
+     Slide 8: Memory Allocation Shift (MEM, Tall Detailed View)
      ------------------------------------------------------------------------ */
+  function renderMemTall() {
+    const wrap = document.getElementById("chartMemTall");
+    if (!wrap) return;
+    wrap.innerHTML = "";
+    const W = 700, H = 260;
+    const padL = 152, padR = 132, padT = 8, padB = 26;
+    const rowH = (H - padT - padB) / DATA.MEM.length;
+    const colors = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#c2c7cc"];
+    const names = ["Weights", "Draft + cache", "History KV", "Mamba", "Buffers"];
+    const maxG = 95.5;
+    const wOf = (g) => (g / maxG) * (W - padL - padR);
+    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "xMidYMid meet" });
+
+    [0, 25, 50, 75, 95].forEach((t) => {
+      const x = padL + wOf(t);
+      svg.appendChild(svgEl("line", { x1: x, y1: padT, x2: x, y2: H - padB, stroke: "#e5e8e2", "stroke-dasharray": t ? "3 3" : "none" }));
+      svg.appendChild(svgEl("text", { x, y: H - 7, "text-anchor": "middle", fill: "#767e86", "font-family": "JetBrains Mono, monospace", "font-size": 10 }, `${t}G`));
+    });
+
+    DATA.MEM.forEach((m, i) => {
+      const y = padT + i * rowH;
+      const bh = Math.min(28, rowH - 12);
+      const by = y + (rowH - bh) / 2;
+      const g = svgEl("g");
+      if (m.star) {
+        g.appendChild(svgEl("rect", { x: 2, y: y + 2, width: W - 4, height: rowH - 4, rx: 5, fill: "#eaf5ec" }));
+      }
+      g.appendChild(svgEl("text", {
+        x: padL - 10, y: by + bh / 2 - 2, "text-anchor": "end",
+        fill: m.star ? "#1f6b30" : "#14171a",
+        "font-family": "Inter, sans-serif", "font-size": 11.5, "font-weight": m.star ? 700 : 600
+      }, m.n));
+      g.appendChild(svgEl("text", {
+        x: padL - 10, y: by + bh / 2 + 11, "text-anchor": "end",
+        fill: "#767e86", "font-family": "JetBrains Mono, monospace", "font-size": 9.8
+      }, m.d));
+
+      let cx = padL;
+      m.p.forEach((val, idx) => {
+        if (val <= 0) return;
+        const sw = wOf(val);
+        const r = svgEl("rect", { x: cx, y: by, width: Math.max(1, sw - 1.5), height: bh, rx: 3, fill: colors[idx] });
+        bindTip(r, `<b>${m.d} · ${m.n}</b><br>${names[idx]}: <b>${val.toFixed(2)} GiB</b><br>KV capacity: <b>${m.kv} tok</b> · <b>${m.lanes} games</b>`);
+        g.appendChild(r);
+        if (sw > 38 && (idx === 0 || idx === 2)) {
+          g.appendChild(svgEl("text", {
+            x: cx + sw / 2, y: by + bh / 2 + 3.5, "text-anchor": "middle",
+            fill: "#ffffff", "font-family": "JetBrains Mono, monospace", "font-size": 10, "font-weight": 700,
+            "pointer-events": "none"
+          }, `${val.toFixed(1)}G`));
+        }
+        cx += sw;
+      });
+
+      g.appendChild(svgEl("text", {
+        x: padL + wOf(95.5) + 9, y: by + bh / 2 + 4,
+        fill: m.star ? "#1f6b30" : "#14171a",
+        "font-family": "JetBrains Mono, monospace", "font-size": 11, "font-weight": 700
+      }, `${m.kv} · ${m.lanes}g`));
+
+      svg.appendChild(g);
+    });
+    wrap.appendChild(svg);
+  }
+
+  /* ------------------------------------------------------------------------
+     Slide 9: Decode Step Profile (STEP), Lanes Curve (LANES), Throughput (LADDER)
+     ------------------------------------------------------------------------ */
+  function renderStep() {
+    const wrap = document.getElementById("chartStep");
+    if (!wrap) return;
+    wrap.innerHTML = "";
+    const W = 540, H = 205;
+    const padL = 195, padR = 72, padT = 4, padB = 6;
+    const rowH = (H - padT - padB) / DATA.STEP.length;
+    const maxV = 16.5;
+    const total = DATA.STEP.reduce((s, x) => s + x[1], 0);
+    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "xMidYMid meet" });
+
+    DATA.STEP.forEach(([name, ms], i) => {
+      const y = padT + i * rowH;
+      const bh = Math.min(14, rowH - 6);
+      const by = y + (rowH - bh) / 2;
+      const bw = (ms / maxV) * (W - padL - padR);
+      const pct = Math.round((ms / total) * 100);
+      const g = svgEl("g");
+      g.appendChild(svgEl("text", {
+        x: padL - 8, y: by + bh / 2 + 3.5, "text-anchor": "end",
+        fill: i === 0 ? "#14171a" : "#434a52",
+        "font-family": "Inter, sans-serif", "font-size": 11, "font-weight": i === 0 ? 700 : 500
+      }, name));
+      g.appendChild(svgEl("rect", {
+        x: padL, y: by, width: Math.max(3, bw), height: bh, rx: 3,
+        fill: i === 0 ? "#2a78d6" : i < 3 ? "#629ee6" : "#b5c2d1"
+      }));
+      g.appendChild(svgEl("text", {
+        x: padL + bw + 6, y: by + bh / 2 + 3.5,
+        fill: i === 0 ? "#19539b" : "#434a52",
+        "font-family": "JetBrains Mono, monospace", "font-size": 10.5, "font-weight": i === 0 ? 700 : 500
+      }, `${ms.toFixed(2)} ms (${pct}%)`));
+      bindTip(g, `<b>${name}</b><br>${ms.toFixed(2)} ms · <b>${pct}%</b> of 27.8 ms step`);
+      svg.appendChild(g);
+    });
+    wrap.appendChild(svg);
+  }
+
+  function renderLanes() {
+    const wrap = document.getElementById("chartLanes");
+    if (!wrap) return;
+    wrap.innerHTML = "";
+    const W = 540, H = 205;
+    const padL = 52, padR = 24, padT = 14, padB = 30;
+    const xOf = (g) => padL + ((g - 10) / 40) * (W - padL - padR);
+    const yOf = (ms) => padT + (1 - ms / 95) * (H - padT - padB);
+    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "xMidYMid meet" });
+
+    [0, 25, 50, 75].forEach((t) => {
+      const y = yOf(t);
+      svg.appendChild(svgEl("line", { x1: padL, y1: y, x2: W - padR, y2: y, stroke: "#e5e8e2", "stroke-dasharray": t ? "3 3" : "none" }));
+      svg.appendChild(svgEl("text", { x: padL - 8, y: y + 4, "text-anchor": "end", fill: "#767e86", "font-family": "JetBrains Mono, monospace", "font-size": 10.2 }, `${t} ms`));
+    });
+    [13, 20, 24, 28, 32, 40, 48].forEach((g) => {
+      svg.appendChild(svgEl("text", {
+        x: xOf(g), y: H - 10, "text-anchor": "middle",
+        fill: g === 32 ? "#1f6b30" : "#767e86",
+        "font-family": "JetBrains Mono, monospace", "font-size": 10.2, "font-weight": g === 32 ? 700 : 500
+      }, `${g}g`));
+    });
+
+    const linPts = DATA.LANES.map(([g]) => [xOf(g), yOf(24.0 * (g / 13))]);
+    const meaPts = DATA.LANES.map(([g, ms]) => [xOf(g), yOf(ms)]);
+    svg.appendChild(svgEl("polygon", { points: [...linPts, ...meaPts.slice().reverse()].map((p) => p.join(",")).join(" "), fill: "#2a78d6", opacity: 0.10 }));
+    svg.appendChild(svgEl("polyline", { points: linPts.map((p) => p.join(",")).join(" "), fill: "none", stroke: "#8f959a", "stroke-width": 1.8, "stroke-dasharray": "5 4" }));
+    svg.appendChild(svgEl("polyline", { points: meaPts.map((p) => p.join(",")).join(" "), fill: "none", stroke: "#2a78d6", "stroke-width": 2.8 }));
+
+    svg.appendChild(svgEl("text", {
+      x: xOf(32) - 18, y: yOf(59.1) - 11, "text-anchor": "end",
+      fill: "#666e75", "font-family": "JetBrains Mono, monospace", "font-size": 10.2,
+      "paint-order": "stroke", stroke: "#ffffff", "stroke-width": 4
+    }, "linear: 59.1 ms"));
+    svg.appendChild(svgEl("text", {
+      x: xOf(32) + 8, y: yOf(38.5) + 17, "text-anchor": "start",
+      fill: "#1f6b30", "font-family": "JetBrains Mono, monospace", "font-size": 10.8, "font-weight": 700,
+      "paint-order": "stroke", stroke: "#ffffff", "stroke-width": 4
+    }, "32g: 38.5 ms (−35%)"));
+
+    DATA.LANES.forEach(([games, ms]) => {
+      const lin = (24.0 * games / 13).toFixed(1);
+      const c = svgEl("circle", {
+        cx: xOf(games), cy: yOf(ms), r: games === 32 ? 5.2 : 3.8,
+        fill: games === 32 ? "#2b8a3e" : "#2a78d6", stroke: "#fff", "stroke-width": 1.8
+      });
+      bindTip(c, `<b>${games} concurrent games</b><br>Measured step: <b>${ms} ms</b><br>Linear scaling would be: <b>${lin} ms</b>`);
+      svg.appendChild(c);
+    });
+    wrap.appendChild(svg);
+  }
+
   function renderLadder() {
     const wrap = document.getElementById("chartLadder");
     if (!wrap) return;
     wrap.innerHTML = "";
-
-    const W = 580, H = 370;
-    const padL = 175, padR = 92, padT = 16, padB = 26;
+    const W = 580, H = 430;
+    const padL = 178, padR = 92, padT = 12, padB = 26;
     const rowH = (H - padT - padB) / DATA.LADDER.length;
     const maxV = 2600;
     const wOf = (v) => (v / maxV) * (W - padL - padR);
@@ -500,51 +895,46 @@
     [0, 500, 1000, 1500, 2000, 2500].forEach((t) => {
       const x = padL + wOf(t);
       svg.appendChild(svgEl("line", { x1: x, y1: padT, x2: x, y2: H - padB, stroke: "#e5e8e2", "stroke-dasharray": t ? "3 3" : "none" }));
-      svg.appendChild(svgEl("text", {
-        x, y: H - 7, "text-anchor": "middle", fill: "#767e86",
-        "font-family": "JetBrains Mono, monospace", "font-size": 10.5
-      }, t === 0 ? "0" : t.toLocaleString()));
+      svg.appendChild(svgEl("text", { x, y: H - 7, "text-anchor": "middle", fill: "#767e86", "font-family": "JetBrains Mono, monospace", "font-size": 10.5 }, t === 0 ? "0" : t.toLocaleString()));
     });
 
     DATA.LADDER.forEach((r, i) => {
       const y = padT + i * rowH;
-      const bh = Math.min(26, rowH - 12);
+      const bh = Math.min(28, rowH - 14);
       const by = y + (rowH - bh) / 2;
       const bw = wOf(r.tok);
       const g = svgEl("g");
+      if (r.star) g.appendChild(svgEl("rect", { x: 2, y: y + 2, width: W - 4, height: rowH - 4, rx: 5, fill: "#eaf5ec" }));
 
       g.appendChild(svgEl("text", {
         x: padL - 10, y: by + bh / 2 - 2, "text-anchor": "end",
-        fill: r.star ? "#14171a" : "#434a52",
-        "font-family": "Inter, sans-serif", "font-size": 11.5, "font-weight": r.star ? 700 : 500
+        fill: r.star ? "#1f6b30" : "#14171a",
+        "font-family": "Inter, sans-serif", "font-size": 11.8, "font-weight": r.star ? 700 : 500
       }, r.n));
       g.appendChild(svgEl("text", {
         x: padL - 10, y: by + bh / 2 + 11, "text-anchor": "end",
         fill: "#767e86", "font-family": "JetBrains Mono, monospace", "font-size": 10
-      }, `${r.d} · ${r.lanes}g`));
+      }, `${r.d} · ${r.lanes} lanes`));
 
       g.appendChild(svgEl("rect", {
         x: padL, y: by, width: bw, height: bh, rx: 4,
         fill: r.ghost ? "url(#hatchPat)" : r.star ? "#2b8a3e" : "#2a78d6",
-        stroke: r.ghost ? "#8f959a" : "none",
-        "stroke-width": r.ghost ? 1.3 : 0
+        stroke: r.ghost ? "#8f959a" : "none", "stroke-width": r.ghost ? 1.3 : 0
       }));
-
       g.appendChild(svgEl("text", {
         x: padL + bw + 7, y: by + bh / 2 + 4,
         fill: r.star ? "#1f6b30" : r.ghost ? "#767e86" : "#14171a",
         "font-family": "JetBrains Mono, monospace", "font-size": 12, "font-weight": 700
       }, `${r.tok.toLocaleString()}${r.star ? " ★" : ""}`));
 
-      bindTip(g, `<b>${r.d} · ${r.n}</b><br>Whole-run speed: <b>${r.tok.toLocaleString()} tok/s</b><br>Concurrent decoding games: <b>${r.lanes}</b>${r.ghost ? '<span class="tt-sub">Faster build after 56.02 — scored lower on Kaggle.</span>' : ""}`);
+      bindTip(g, `<b>${r.d} · ${r.n}</b><br>Whole-run speed: <b>${r.tok.toLocaleString()} tok/s</b><br>Concurrent decoding lanes: <b>${r.lanes}</b>${r.ghost ? '<span class="tt-sub">Faster build after 56.02 — scored lower on Kaggle.</span>' : ""}`);
       svg.appendChild(g);
     });
-
     wrap.appendChild(svg);
   }
 
   /* ------------------------------------------------------------------------
-     Interactive #5 · Slide 10: Wall-Clock Breakdown + Stage Waterfalls
+     Slide 10: Wall-Clock Breakdown + Stage Waterfalls
      ------------------------------------------------------------------------ */
   function renderTimeChart(mode = "stacked") {
     const wrap = document.getElementById("chartTime");
@@ -555,7 +945,7 @@
     if (mode === "stacked") {
       legend.style.visibility = "visible";
       const W = 1120, H = 310;
-      const padL = 220, padR = 130, padT = 14, padB = 26;
+      const padL = 220, padR = 132, padT = 14, padB = 26;
       const rowH = (H - padT - padB) / DATA.TIME.length;
       const maxMs = 1750;
       const wOf = (ms) => (ms / maxMs) * (W - padL - padR);
@@ -567,10 +957,7 @@
       [0, 400, 800, 1200, 1600].forEach((t) => {
         const x = padL + wOf(t);
         svg.appendChild(svgEl("line", { x1: x, y1: padT, x2: x, y2: H - padB, stroke: "#e5e8e2", "stroke-dasharray": t ? "3 3" : "none" }));
-        svg.appendChild(svgEl("text", {
-          x, y: H - 6, "text-anchor": "middle", fill: "#767e86",
-          "font-family": "JetBrains Mono, monospace", "font-size": 11
-        }, `${t} ms`));
+        svg.appendChild(svgEl("text", { x, y: H - 6, "text-anchor": "middle", fill: "#767e86", "font-family": "JetBrains Mono, monospace", "font-size": 11 }, `${t} ms`));
       });
 
       DATA.TIME.forEach((r, i) => {
@@ -578,9 +965,7 @@
         const bh = Math.min(26, rowH - 10);
         const by = y + (rowH - bh) / 2;
         const g = svgEl("g");
-        if (r.star) {
-          g.appendChild(svgEl("rect", { x: 4, y: y + 1, width: W - 8, height: rowH - 2, rx: 5, fill: "#eaf5ec" }));
-        }
+        if (r.star) g.appendChild(svgEl("rect", { x: 4, y: y + 1, width: W - 8, height: rowH - 2, rx: 5, fill: "#eaf5ec" }));
 
         g.appendChild(svgEl("text", {
           x: padL - 12, y: by + bh / 2 + 4, "text-anchor": "end",
@@ -588,16 +973,12 @@
           "font-family": "Inter, sans-serif", "font-size": 12.5, "font-weight": r.star ? 700 : 500
         }, `${r.d} · ${r.n}`));
 
-        let curX = padL;
-        let total = 0;
+        let curX = padL, total = 0;
         keys.forEach((k) => {
           const v = r.p[k];
           total += v;
           const segW = wOf(v);
-          const rect = svgEl("rect", {
-            x: curX, y: by, width: Math.max(1, segW - 1), height: bh, rx: 2,
-            fill: colors[k], opacity: r.ghost ? 0.55 : 1
-          });
+          const rect = svgEl("rect", { x: curX, y: by, width: Math.max(1, segW - 1), height: bh, rx: 2, fill: colors[k], opacity: r.ghost ? 0.55 : 1 });
           bindTip(rect, `<b>${r.d} · ${r.n}</b><br>${labels[k]}: <b>${v.toFixed(1)} ms / 1k tok</b><br>Total: <b>${Math.round(total)} ms</b> (${r.tok.toLocaleString()} tok/s · ${r.lanes}g · ${r.acc} tok/pass)`);
           g.appendChild(rect);
           curX += segW;
@@ -608,247 +989,66 @@
           fill: r.star ? "#1f6b30" : "#14171a",
           "font-family": "JetBrains Mono, monospace", "font-size": 11.5, "font-weight": 700
         }, `${Math.round(total)} ms · ${r.tok.toLocaleString()} tok/s`));
-
         svg.appendChild(g);
       });
       wrap.appendChild(svg);
       return;
     }
 
-    // Waterfall mode
     legend.style.visibility = "hidden";
     const wf = DATA.WF[mode];
     const W = 1120, H = 310;
     const padL = 62, padR = 24, padT = 34, padB = 56;
-    const plotW = W - padL - padR;
-    const plotH = H - padT - padB;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
     const yOf = (v) => padT + plotH - (v / wf.max) * plotH;
 
     const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "xMidYMid meet" });
-    svg.appendChild(svgEl("text", {
-      x: padL, y: 18, fill: "#14171a", "font-family": "Inter, sans-serif", "font-size": 13.5, "font-weight": 700
-    }, wf.label));
+    svg.appendChild(svgEl("text", { x: padL, y: 18, fill: "#14171a", "font-family": "Inter, sans-serif", "font-size": 13.5, "font-weight": 700 }, wf.label));
 
     const ticks = mode === "decode" ? [0, 300, 600, 900, 1200] : [0, 70, 140, 210, 280];
     ticks.forEach((t) => {
       const y = yOf(t);
       svg.appendChild(svgEl("line", { x1: padL, y1: y, x2: W - padR, y2: y, stroke: "#e5e8e2", "stroke-dasharray": t ? "3 3" : "none" }));
-      svg.appendChild(svgEl("text", {
-        x: padL - 8, y: y + 4, "text-anchor": "end", fill: "#767e86",
-        "font-family": "JetBrains Mono, monospace", "font-size": 10.5
-      }, String(t)));
+      svg.appendChild(svgEl("text", { x: padL - 8, y: y + 4, "text-anchor": "end", fill: "#767e86", "font-family": "JetBrains Mono, monospace", "font-size": 10.5 }, String(t)));
     });
 
-    // Build waterfall columns: Start, then each delta, then End
     const cols = [];
     cols.push({ d: wf.steps[0][0], label: wf.steps[0][1], y0: 0, y1: wf.steps[0][2], val: wf.steps[0][2], type: "total" });
     for (let i = 1; i < wf.steps.length; i++) {
-      const prev = wf.steps[i - 1][2];
-      const curr = wf.steps[i][2];
-      const delta = curr - prev;
+      const prev = wf.steps[i - 1][2], curr = wf.steps[i][2], delta = curr - prev;
       cols.push({ d: wf.steps[i][0], label: wf.steps[i][1], y0: Math.min(prev, curr), y1: Math.max(prev, curr), val: delta, curr, type: delta <= 0 ? "drop" : "rise" });
     }
     const last = wf.steps[wf.steps.length - 1];
     cols.push({ d: "23 Oct", label: "56.02 final", y0: 0, y1: last[2], val: last[2], type: "final" });
 
-    const stepW = plotW / cols.length;
-    const barW = Math.min(92, stepW * 0.56);
-
+    const stepW = plotW / cols.length, barW = Math.min(92, stepW * 0.56);
     cols.forEach((c, i) => {
       const cx = padL + i * stepW + stepW / 2;
-      const top = yOf(c.y1);
-      const bot = yOf(c.y0);
-      const bh = Math.max(4, bot - top);
+      const top = yOf(c.y1), bot = yOf(c.y0), bh = Math.max(4, bot - top);
       const fill = c.type === "total" ? wf.color : c.type === "final" ? "#2b8a3e" : c.type === "drop" ? "#1baf7a" : "#eb6834";
 
       const g = svgEl("g");
       g.appendChild(svgEl("rect", { x: cx - barW / 2, y: top, width: barW, height: bh, rx: 4, fill }));
 
-      // Connector line from previous
-      if (i > 0 && i < cols.length) {
+      if (i > 0) {
         const prevLevel = i === cols.length - 1 ? last[2] : wf.steps[i - 1][2];
         const py = yOf(prevLevel);
-        svg.appendChild(svgEl("line", {
-          x1: cx - stepW + barW / 2, y1: py, x2: cx - barW / 2, y2: py,
-          stroke: "#b8beb5", "stroke-dasharray": "3 2", "stroke-width": 1.2
-        }));
+        svg.appendChild(svgEl("line", { x1: cx - stepW + barW / 2, y1: py, x2: cx - barW / 2, y2: py, stroke: "#b8beb5", "stroke-dasharray": "3 2", "stroke-width": 1.2 }));
       }
 
       const txt = (c.type === "total" || c.type === "final") ? `${Math.round(c.val)} ms` : `${c.val > 0 ? "+" : ""}${c.val.toFixed(1)}`;
-      g.appendChild(svgEl("text", {
-        x: cx, y: top - 7, "text-anchor": "middle",
-        fill: c.type === "rise" ? "#b8461a" : c.type === "final" ? "#1f6b30" : "#14171a",
-        "font-family": "JetBrains Mono, monospace", "font-size": 12, "font-weight": 700
-      }, txt));
-
-      g.appendChild(svgEl("text", {
-        x: cx, y: H - 34, "text-anchor": "middle", fill: "#14171a",
-        "font-family": "JetBrains Mono, monospace", "font-size": 11, "font-weight": 700
-      }, c.d));
-      // Short wrapped label
+      g.appendChild(svgEl("text", { x: cx, y: top - 7, "text-anchor": "middle", fill: c.type === "rise" ? "#b8461a" : c.type === "final" ? "#1f6b30" : "#14171a", "font-family": "JetBrains Mono, monospace", "font-size": 12, "font-weight": 700 }, txt));
+      g.appendChild(svgEl("text", { x: cx, y: H - 34, "text-anchor": "middle", fill: "#14171a", "font-family": "JetBrains Mono, monospace", "font-size": 11, "font-weight": 700 }, c.d));
       const short = c.label.length > 22 ? c.label.slice(0, 21) + "…" : c.label;
-      g.appendChild(svgEl("text", {
-        x: cx, y: H - 17, "text-anchor": "middle", fill: "#434a52",
-        "font-family": "Inter, sans-serif", "font-size": 10.5
-      }, short));
-
+      g.appendChild(svgEl("text", { x: cx, y: H - 17, "text-anchor": "middle", fill: "#434a52", "font-family": "Inter, sans-serif", "font-size": 10.5 }, short));
       bindTip(g, `<b>${c.d} · ${c.label}</b><br>${c.type === "drop" || c.type === "rise" ? `Delta: <b>${c.val > 0 ? "+" : ""}${c.val.toFixed(1)} ms</b> (now ${c.curr.toFixed(1)} ms)` : `Level: <b>${c.val.toFixed(1)} ms / 1k tok</b>`}`);
       svg.appendChild(g);
     });
-
     wrap.appendChild(svg);
   }
 
   /* ------------------------------------------------------------------------
-     Slide 11: Decode Step Profile (STEP), Lanes Curve (LANES), Memory (MEM)
-     ------------------------------------------------------------------------ */
-  function renderStep() {
-    const wrap = document.getElementById("chartStep");
-    if (!wrap) return;
-    wrap.innerHTML = "";
-    const W = 540, H = 230;
-    const padL = 195, padR = 68, padT = 6, padB = 10;
-    const rowH = (H - padT - padB) / DATA.STEP.length;
-    const maxV = 16.5;
-    const total = DATA.STEP.reduce((s, x) => s + x[1], 0);
-    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "xMidYMid meet" });
-
-    DATA.STEP.forEach(([name, ms], i) => {
-      const y = padT + i * rowH;
-      const bh = Math.min(16, rowH - 6);
-      const by = y + (rowH - bh) / 2;
-      const bw = (ms / maxV) * (W - padL - padR);
-      const pct = Math.round((ms / total) * 100);
-      const g = svgEl("g");
-      g.appendChild(svgEl("text", {
-        x: padL - 8, y: by + bh / 2 + 4, "text-anchor": "end",
-        fill: i === 0 ? "#14171a" : "#434a52",
-        "font-family": "Inter, sans-serif", "font-size": 11.2, "font-weight": i === 0 ? 700 : 500
-      }, name));
-      g.appendChild(svgEl("rect", {
-        x: padL, y: by, width: Math.max(3, bw), height: bh, rx: 3,
-        fill: i === 0 ? "#2a78d6" : i < 3 ? "#629ee6" : "#b5c2d1"
-      }));
-      g.appendChild(svgEl("text", {
-        x: padL + bw + 6, y: by + bh / 2 + 4,
-        fill: i === 0 ? "#19539b" : "#434a52",
-        "font-family": "JetBrains Mono, monospace", "font-size": 10.8, "font-weight": i === 0 ? 700 : 500
-      }, `${ms.toFixed(2)} ms (${pct}%)`));
-      bindTip(g, `<b>${name}</b><br>${ms.toFixed(2)} ms · <b>${pct}%</b> of 27.8 ms step`);
-      svg.appendChild(g);
-    });
-    wrap.appendChild(svg);
-  }
-
-  function renderLanes() {
-    const wrap = document.getElementById("chartLanes");
-    if (!wrap) return;
-    wrap.innerHTML = "";
-    const W = 540, H = 230;
-    const padL = 52, padR = 26, padT = 16, padB = 34;
-    const xOf = (g) => padL + ((g - 10) / 40) * (W - padL - padR);
-    const yOf = (ms) => padT + (1 - ms / 95) * (H - padT - padB);
-    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "xMidYMid meet" });
-
-    [0, 25, 50, 75].forEach((t) => {
-      const y = yOf(t);
-      svg.appendChild(svgEl("line", { x1: padL, y1: y, x2: W - padR, y2: y, stroke: "#e5e8e2", "stroke-dasharray": t ? "3 3" : "none" }));
-      svg.appendChild(svgEl("text", { x: padL - 8, y: y + 4, "text-anchor": "end", fill: "#767e86", "font-family": "JetBrains Mono, monospace", "font-size": 10.5 }, `${t} ms`));
-    });
-    [13, 20, 24, 28, 32, 40, 48].forEach((g) => {
-      const x = xOf(g);
-      svg.appendChild(svgEl("text", { x, y: H - 14, "text-anchor": "middle", fill: g === 32 ? "#1f6b30" : "#767e86", "font-family": "JetBrains Mono, monospace", "font-size": 10.5, "font-weight": g === 32 ? 700 : 500 }, `${g}g`));
-    });
-
-    // Shaded savings polygon between linear and measured
-    const linPts = DATA.LANES.map(([g]) => [xOf(g), yOf(24.0 * (g / 13))]);
-    const meaPts = DATA.LANES.map(([g, ms]) => [xOf(g), yOf(ms)]);
-    const polyPts = [...linPts, ...meaPts.slice().reverse()].map((p) => p.join(",")).join(" ");
-    svg.appendChild(svgEl("polygon", { points: polyPts, fill: "#2a78d6", opacity: 0.10 }));
-
-    // Linear dashed line
-    svg.appendChild(svgEl("polyline", {
-      points: linPts.map((p) => p.join(",")).join(" "),
-      fill: "none", stroke: "#8f959a", "stroke-width": 1.8, "stroke-dasharray": "5 4"
-    }));
-    // Measured line
-    svg.appendChild(svgEl("polyline", {
-      points: meaPts.map((p) => p.join(",")).join(" "),
-      fill: "none", stroke: "#2a78d6", "stroke-width": 2.8
-    }));
-
-    // Annotation at 32 lanes (positioned cleanly clear of both lines)
-    svg.appendChild(svgEl("text", {
-      x: xOf(32) - 18, y: yOf(59.1) - 12, "text-anchor": "end",
-      fill: "#666e75", "font-family": "JetBrains Mono, monospace", "font-size": 10.2,
-      "paint-order": "stroke", stroke: "#ffffff", "stroke-width": 4
-    }, "linear: 59.1 ms"));
-    svg.appendChild(svgEl("text", {
-      x: xOf(32) + 8, y: yOf(38.5) + 18, "text-anchor": "start",
-      fill: "#1f6b30", "font-family": "JetBrains Mono, monospace", "font-size": 11, "font-weight": 700,
-      "paint-order": "stroke", stroke: "#ffffff", "stroke-width": 4
-    }, "32g: 38.5 ms (−35%)"));
-
-    DATA.LANES.forEach(([games, ms]) => {
-      const lin = (24.0 * games / 13).toFixed(1);
-      const c = svgEl("circle", {
-        cx: xOf(games), cy: yOf(ms), r: games === 32 ? 5.5 : 4,
-        fill: games === 32 ? "#2b8a3e" : "#2a78d6", stroke: "#fff", "stroke-width": 1.8
-      });
-      bindTip(c, `<b>${games} concurrent games</b><br>Measured step: <b>${ms} ms</b><br>Linear scaling would be: <b>${lin} ms</b>`);
-      svg.appendChild(c);
-    });
-
-    wrap.appendChild(svg);
-  }
-
-  function renderMem() {
-    const wrap = document.getElementById("chartMem");
-    if (!wrap) return;
-    wrap.innerHTML = "";
-    const W = 1120, H = 138;
-    const padL = 175, padR = 148, padT = 4, padB = 4;
-    const rowH = (H - padT - padB) / DATA.MEM.length;
-    const colors = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#c2c7cc"];
-    const names = ["Weights", "Draft + cache", "History KV", "Mamba", "Buffers"];
-    const maxG = 95.5;
-    const wOf = (g) => (g / maxG) * (W - padL - padR);
-    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "xMidYMid meet" });
-
-    DATA.MEM.forEach((m, i) => {
-      const y = padT + i * rowH;
-      const bh = Math.min(18, rowH - 6);
-      const by = y + (rowH - bh) / 2;
-      const g = svgEl("g");
-      g.appendChild(svgEl("text", {
-        x: padL - 10, y: by + bh / 2 + 4, "text-anchor": "end",
-        fill: m.star ? "#1f6b30" : "#434a52",
-        "font-family": "Inter, sans-serif", "font-size": 11.5, "font-weight": m.star ? 700 : 500
-      }, `${m.d} · ${m.n}`));
-
-      let cx = padL;
-      m.p.forEach((val, idx) => {
-        if (val <= 0) return;
-        const sw = wOf(val);
-        const r = svgEl("rect", { x: cx, y: by, width: Math.max(1, sw - 1.5), height: bh, rx: 2, fill: colors[idx] });
-        bindTip(r, `<b>${m.d} · ${m.n}</b><br>${names[idx]}: <b>${val.toFixed(2)} GiB</b><br>KV capacity: <b>${m.kv} tok</b> · <b>${m.lanes} games</b>`);
-        g.appendChild(r);
-        cx += sw;
-      });
-
-      g.appendChild(svgEl("text", {
-        x: padL + wOf(95.5) + 10, y: by + bh / 2 + 4,
-        fill: m.star ? "#1f6b30" : "#14171a",
-        "font-family": "JetBrains Mono, monospace", "font-size": 11, "font-weight": m.star ? 700 : 600
-      }, `${m.kv} tok · ${m.lanes}g`));
-
-      svg.appendChild(g);
-    });
-    wrap.appendChild(svg);
-  }
-
-  /* ------------------------------------------------------------------------
-     Slide 13: Thinking Length vs Score Change (THINK)
+     Slide 12: Thinking Length vs Score Change (THINK)
      ------------------------------------------------------------------------ */
   function renderThink() {
     const wrap = document.getElementById("chartThink");
@@ -860,13 +1060,8 @@
     const yOf = (v) => padT + ((4 - v) / 29) * (H - padT - padB);
     const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "xMidYMid meet" });
 
-    // ±1.9 SD band
-    svg.appendChild(svgEl("rect", {
-      x: padL, y: yOf(1.9), width: W - padL - padR, height: yOf(-1.9) - yOf(1.9),
-      fill: "#14171a", opacity: 0.06
-    }));
+    svg.appendChild(svgEl("rect", { x: padL, y: yOf(1.9), width: W - padL - padR, height: yOf(-1.9) - yOf(1.9), fill: "#14171a", opacity: 0.06 }));
 
-    // Grid
     [-50, -25, 0, 25, 50].forEach((t) => {
       const x = xOf(t);
       svg.appendChild(svgEl("line", { x1: x, y1: padT, x2: x, y2: H - padB, stroke: t === 0 ? "#858b91" : "#e5e8e2", "stroke-width": t === 0 ? 1.4 : 1, "stroke-dasharray": t === 0 ? "none" : "3 3" }));
@@ -878,17 +1073,13 @@
       svg.appendChild(svgEl("text", { x: padL - 8, y: y + 4, "text-anchor": "end", fill: "#767e86", "font-family": "JetBrains Mono, monospace", "font-size": 10.5 }, String(t)));
     });
 
-    // Origin dot (base model)
     svg.appendChild(svgEl("circle", { cx: xOf(0), cy: yOf(0), r: 5.5, fill: "#2b8a3e", stroke: "#fff", "stroke-width": 2 }));
-    svg.appendChild(svgEl("text", {
-      x: xOf(0) + 9, y: yOf(0) - 7, fill: "#1f6b30",
-      "font-family": "JetBrains Mono, monospace", "font-size": 10.5, "font-weight": 700
-    }, "Base model (0, 0)"));
+    svg.appendChild(svgEl("text", { x: xOf(0) + 9, y: yOf(0) - 7, fill: "#1f6b30", "font-family": "JetBrains Mono, monospace", "font-size": 10.5, "font-weight": 700 }, "Base model (0, 0)"));
 
     DATA.THINK.forEach((pt) => {
       const x = xOf(pt.dx), y = yOf(pt.dy);
       const g = svgEl("g");
-      g.appendChild(svgEl("line", { x1: xOf(0), y1: yOf(0), x2: x, y2: y, stroke: "#eb6834", "stroke-width": 1.2, "stroke-dasharray": "3 3", opacity: 0.5 }));
+      g.appendChild(svgEl("line", { x1: xOf(0), y1: yOf(0), x2: x, y2: y, stroke: "#eb6834", "stroke-width": 1.2, "stroke-dasharray": "3 3", opacity: 0.45 }));
       g.appendChild(svgEl("circle", { cx: x, cy: y, r: 6.5, fill: "#eb6834", stroke: "#fff", "stroke-width": 2 }));
       g.appendChild(svgEl("text", {
         x: x + pt.ox, y: y + pt.oy, "text-anchor": pt.anchor,
@@ -904,50 +1095,41 @@
   }
 
   /* ------------------------------------------------------------------------
-     Interactive #6 · Slide 14: 37-Submission Public LB Staircase (KAGGLE)
+     Slide 13: Full-Width 37-Submission Public LB Staircase (KAGGLE)
      ------------------------------------------------------------------------ */
   function renderKaggle() {
     const wrap = document.getElementById("chartKaggle");
     if (!wrap) return;
     wrap.innerHTML = "";
-    const W = 720, H = 376;
-    const padL = 44, padR = 24, padT = 34, padB = 34;
+    const W = 1120, H = 350;
+    const padL = 48, padR = 28, padT = 34, padB = 34;
 
     const parseD = (s) => new Date(s + "T12:00:00Z").getTime();
-    const tMin = parseD("2026-09-20");
-    const tMax = parseD("2026-11-03");
+    const tMin = parseD("2026-09-20"), tMax = parseD("2026-11-03");
     const xOf = (ds) => padL + ((parseD(ds) - tMin) / (tMax - tMin)) * (W - padL - padR);
     const yOf = (v) => padT + (1 - v / 66) * (H - padT - padB);
 
     const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "xMidYMid meet" });
 
-    // Era background bands with labels cleanly above the plot area
     const band = (d1, d2, fill, label, lblCol) => {
       const x1 = xOf(d1), x2 = xOf(d2);
       svg.appendChild(svgEl("rect", { x: x1, y: padT, width: x2 - x1, height: H - padT - padB, fill, opacity: 0.45 }));
-      svg.appendChild(svgEl("text", {
-        x: (x1 + x2) / 2, y: padT - 10, "text-anchor": "middle", fill: lblCol,
-        "font-family": "JetBrains Mono, monospace", "font-size": 10.2, "font-weight": 700
-      }, label));
+      svg.appendChild(svgEl("text", { x: (x1 + x2) / 2, y: padT - 10, "text-anchor": "middle", fill: lblCol, "font-family": "JetBrains Mono, monospace", "font-size": 11, "font-weight": 700 }, label));
     };
-    band("2026-09-20", "2026-10-13", "#e8f1fc", "SPEED ERA", "#19539b");
-    band("2026-10-13", "2026-10-23", "#eaf5ec", "HARNESS ERA", "#1f6b30");
+    band("2026-09-20", "2026-10-13", "#e8f1fc", "SPEED ERA (7.36 → 41.97)", "#19539b");
+    band("2026-10-13", "2026-10-23", "#eaf5ec", "HARNESS ERA (41.97 → 52.82)", "#1f6b30");
     band("2026-10-23", "2026-11-03", "#fdeee7", "PLATEAU (9 DROPS)", "#b8461a");
 
-    // Y grid
     [0, 15, 30, 45, 60].forEach((t) => {
       const y = yOf(t);
       svg.appendChild(svgEl("line", { x1: padL, y1: y, x2: W - padR, y2: y, stroke: "#dfe3dc", "stroke-dasharray": t ? "3 3" : "none" }));
-      svg.appendChild(svgEl("text", { x: padL - 8, y: y + 4, "text-anchor": "end", fill: "#767e86", "font-family": "JetBrains Mono, monospace", "font-size": 10.5 }, String(t)));
+      svg.appendChild(svgEl("text", { x: padL - 10, y: y + 4, "text-anchor": "end", fill: "#767e86", "font-family": "JetBrains Mono, monospace", "font-size": 11 }, String(t)));
     });
 
-    // X date ticks
     [["2026-09-21", "21 Sep"], ["2026-10-01", "1 Oct"], ["2026-10-12", "12 Oct"], ["2026-10-23", "23 Oct"], ["2026-11-02", "2 Nov"]].forEach(([d, lbl]) => {
-      const x = xOf(d);
-      svg.appendChild(svgEl("text", { x, y: H - 10, "text-anchor": "middle", fill: "#767e86", "font-family": "JetBrains Mono, monospace", "font-size": 10.5 }, lbl));
+      svg.appendChild(svgEl("text", { x: xOf(d), y: H - 10, "text-anchor": "middle", fill: "#767e86", "font-family": "JetBrains Mono, monospace", "font-size": 11 }, lbl));
     });
 
-    // Running best staircase
     let best = -1;
     const stair = [];
     DATA.KAGGLE.forEach(([d, s]) => {
@@ -960,36 +1142,32 @@
         stair.push([x, yOf(best)]);
       }
     });
-    svg.appendChild(svgEl("polyline", {
-      points: stair.map((p) => p.join(",")).join(" "),
-      fill: "none", stroke: "#2a78d6", "stroke-width": 2.4
-    }));
+    svg.appendChild(svgEl("polyline", { points: stair.map((p) => p.join(",")).join(" "), fill: "none", stroke: "#2a78d6", "stroke-width": 2.6 }));
 
-    // Callout labels with crisp leader lines & white stroke halos so zero lines overlap text
     const callouts = [
-      { d: "2026-10-03", s: 28.94, txt: "28.94 Daniel+draft", lx: -16, ly: -28, anchor: "end" },
-      { d: "2026-10-12", s: 41.97, txt: "41.97 (32g)", lx: -16, ly: -26, anchor: "end" },
-      { d: "2026-10-18", s: 52.82, txt: "52.82 (140k, T=.5)", lx: -18, ly: -22, anchor: "end" },
+      { d: "2026-09-21", s: 7.36, txt: "7.36 vLLM", lx: 10, ly: -22, anchor: "start" },
+      { d: "2026-10-03", s: 28.94, txt: "28.94 Daniel + drafter", lx: -18, ly: -28, anchor: "end" },
+      { d: "2026-10-12", s: 41.97, txt: "41.97 (32 lanes)", lx: -18, ly: -26, anchor: "end" },
+      { d: "2026-10-18", s: 52.82, txt: "52.82 (140k, T=0.5)", lx: -20, ly: -22, anchor: "end" },
       { d: "2026-10-23", s: 56.02, txt: "56.02 PEAK ★", lx: 0, ly: -19, anchor: "middle" },
-      { d: "2026-10-22", s: 0.00, txt: "0.00 (66m load)", lx: -14, ly: -14, anchor: "end" }
+      { d: "2026-10-22", s: 0.00, txt: "0.00 (66m model load closed scorecard)", lx: -16, ly: -14, anchor: "end" }
     ];
     callouts.forEach((c) => {
       const px = xOf(c.d), py = yOf(c.s);
       const tx = px + c.lx, ty = py + c.ly;
       svg.appendChild(svgEl("line", {
-        x1: px, y1: py - 5, x2: tx + (c.anchor === "end" ? 2 : 0), y2: ty + 4,
+        x1: px, y1: py - 5, x2: tx + (c.anchor === "end" ? 2 : c.anchor === "start" ? -2 : 0), y2: ty + 4,
         stroke: c.s === 56.02 ? "#2b8a3e" : c.s === 0 ? "#eb6834" : "#8f959a",
-        "stroke-width": 1.1, "stroke-dasharray": "2 2"
+        "stroke-width": 1.2, "stroke-dasharray": "2 2"
       }));
       svg.appendChild(svgEl("text", {
         x: tx, y: ty, "text-anchor": c.anchor,
         fill: c.s === 56.02 ? "#1f6b30" : c.s === 0 ? "#b8461a" : "#14171a",
-        "font-family": "JetBrains Mono, monospace", "font-size": c.s === 56.02 ? 11.5 : 10, "font-weight": 700,
+        "font-family": "JetBrains Mono, monospace", "font-size": c.s === 56.02 ? 12 : 10.5, "font-weight": 700,
         "paint-order": "stroke", stroke: "#ffffff", "stroke-width": 4.5, "stroke-linejoin": "round"
       }, c.txt));
     });
 
-    // Points
     let runBest = -1;
     DATA.KAGGLE.forEach(([d, s, cat, desc]) => {
       const isNewBest = s > runBest;
@@ -997,16 +1175,14 @@
       const isPeak = s === 56.02;
       const cx = xOf(d), cy = yOf(s);
       const c = svgEl("circle", {
-        cx, cy,
-        r: isPeak ? 6.5 : isNewBest ? 4.8 : 4.2,
+        cx, cy, r: isPeak ? 7 : isNewBest ? 5.2 : 4.5,
         fill: isPeak ? "#2b8a3e" : isNewBest ? "#2a78d6" : "#ffffff",
         stroke: isPeak ? "#ffffff" : isNewBest ? "#ffffff" : "#eb6834",
-        "stroke-width": isPeak ? 2.2 : isNewBest ? 1.5 : 2
+        "stroke-width": isPeak ? 2.4 : isNewBest ? 1.6 : 2.1
       });
       bindTip(c, `<b>${d} · ${s.toFixed(2)}</b>${isPeak ? " ★ PEAK" : isNewBest ? " (New Best)" : ""}<span class="tt-sub">${desc}</span>`);
       svg.appendChild(c);
     });
-
     wrap.appendChild(svg);
   }
 
@@ -1033,9 +1209,7 @@
   const overviewGrid = document.getElementById("overviewGrid");
   const closeOverview = document.getElementById("closeOverview");
 
-  function pad2(n) {
-    return String(n).padStart(2, "0");
-  }
+  function pad2(n) { return String(n).padStart(2, "0"); }
 
   function buildOverview() {
     overviewGrid.innerHTML = "";
@@ -1044,17 +1218,13 @@
       btn.type = "button";
       btn.className = "ov-item" + (idx === current ? " current" : "");
       btn.innerHTML = `<div class="ov-num">${pad2(idx + 1)} · ${sl.dataset.section || ""}</div><div class="ov-title">${sl.dataset.title || ""}</div>`;
-      btn.addEventListener("click", () => {
-        goTo(idx);
-        toggleOverview(false);
-      });
+      btn.addEventListener("click", () => { goTo(idx); toggleOverview(false); });
       overviewGrid.appendChild(btn);
     });
   }
 
   function goTo(idx, updateHash = true) {
-    const next = Math.max(0, Math.min(total - 1, idx));
-    current = next;
+    current = Math.max(0, Math.min(total - 1, idx));
     slides.forEach((sl, i) => {
       sl.classList.remove("active", "prev");
       if (i === current) sl.classList.add("active");
@@ -1076,10 +1246,7 @@
       const h = `#slide-${current + 1}`;
       if (location.hash !== h) history.replaceState(null, "", h);
     }
-
-    overviewGrid.querySelectorAll(".ov-item").forEach((item, i) => {
-      item.classList.toggle("current", i === current);
-    });
+    overviewGrid.querySelectorAll(".ov-item").forEach((item, i) => item.classList.toggle("current", i === current));
     hideTip();
   }
 
@@ -1088,19 +1255,14 @@
     notesDrawer.classList.toggle("open", open);
     btnNotes.classList.toggle("active", open);
   }
-
   function toggleOverview(force) {
     const open = force !== undefined ? force : !overviewModal.classList.contains("open");
     overviewModal.classList.toggle("open", open);
     btnOverview.classList.toggle("active", open);
   }
-
   function toggleFullscreen() {
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen?.().catch(() => {});
-    } else {
-      document.exitFullscreen?.().catch(() => {});
-    }
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+    else document.exitFullscreen?.().catch(() => {});
   }
 
   btnPrev.addEventListener("click", () => goTo(current - 1));
@@ -1108,9 +1270,7 @@
   btnNotes.addEventListener("click", () => toggleNotes());
   btnOverview.addEventListener("click", () => toggleOverview());
   closeOverview.addEventListener("click", () => toggleOverview(false));
-  overviewModal.addEventListener("click", (e) => {
-    if (e.target === overviewModal) toggleOverview(false);
-  });
+  overviewModal.addEventListener("click", (e) => { if (e.target === overviewModal) toggleOverview(false); });
   btnFullscreen.addEventListener("click", toggleFullscreen);
 
   document.addEventListener("keydown", (e) => {
@@ -1126,17 +1286,13 @@
     if (overviewModal.classList.contains("open")) return;
 
     if (e.key === "ArrowRight" || e.key === "PageDown" || (e.key === " " && tag !== "BUTTON")) {
-      e.preventDefault();
-      goTo(current + 1);
+      e.preventDefault(); goTo(current + 1);
     } else if (e.key === "ArrowLeft" || e.key === "PageUp") {
-      e.preventDefault();
-      goTo(current - 1);
+      e.preventDefault(); goTo(current - 1);
     } else if (e.key === "Home") {
-      e.preventDefault();
-      goTo(0);
+      e.preventDefault(); goTo(0);
     } else if (e.key === "End") {
-      e.preventDefault();
-      goTo(total - 1);
+      e.preventDefault(); goTo(total - 1);
     } else if (e.key === "n" || e.key === "N") {
       toggleNotes();
     } else if (e.key === "g" || e.key === "G") {
@@ -1146,7 +1302,6 @@
     }
   });
 
-  // Touch swipe navigation
   let touchX = null;
   document.addEventListener("touchstart", (e) => { touchX = e.touches[0].clientX; }, { passive: true });
   document.addEventListener("touchend", (e) => {
@@ -1161,7 +1316,6 @@
     if (m) goTo(parseInt(m[1], 10) - 1, false);
   });
 
-  // Wire up chart filters
   const deltaFilter = document.getElementById("deltaFilter");
   if (deltaFilter) {
     deltaFilter.querySelectorAll(".seg-btn").forEach((btn) => {
@@ -1184,16 +1338,17 @@
     });
   }
 
-  // Init everything
-  initTurduckenStack();
-  initCtxStepper();
+  // Render everything
+  renderGameSplit();
+  renderModelSizes();
+  initSwapAnimator();
   initCacheToggle();
   renderDelta2("all");
-  renderLadder();
-  renderTimeChart("stacked");
+  renderMemTall();
   renderStep();
   renderLanes();
-  renderMem();
+  renderLadder();
+  renderTimeChart("stacked");
   renderThink();
   renderKaggle();
   buildOverview();

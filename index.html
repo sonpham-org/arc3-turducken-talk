@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Stuffing the Turducken — Team Turducken · ARC-AGI-3</title>
-  <meta name="description" content="Team Turducken's ARC Prize 2026 (ARC-AGI-3) technical presentation: 6.4x single-GPU inference engineering, harness iteration, RL post-mortem, and knowing when speed stops paying off.">
+  <title>ARC-AGI-3 · Team Turducken — Harness, Memory &amp; Inference Engineering</title>
+  <meta name="description" content="Team Turducken's ARC Prize 2026 (ARC-AGI-3) technical presentation: 25 train to 110 unseen eval games, swapping harness, memory-first optimization, single-GPU inference engineering, RL post-mortem, and token quality.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bitter:ital,wght@0,500;0,700;1,400&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -18,284 +18,205 @@
   <main class="deck" id="deck" aria-live="polite">
 
     <!-- ============================================================ -->
-    <!-- SLIDE 1 · TITLE                                              -->
+    <!-- SLIDE 1 · CLEAN TECHNICAL TITLE                              -->
     <!-- ============================================================ -->
-    <section class="slide active" data-section="Introduction" data-title="Stuffing the Turducken" data-time="0:00 – 1:00"
-      data-notes="Welcome everyone. Today I'm sharing Team Turducken's journey in ARC Prize 2026 (ARC-AGI-3). We went from 7.36 on Sept 21 to 56.02 on Oct 23 — standing 5th out of 4,923 teams when play closed and finishing 11th overall for a Gold Medal — across ~1,950 full GCP runs. The talk is in four acts: the harness, single-GPU inference engineering, eight RL attempts that didn't beat the base model, and the biggest lesson: why speed stopped helping right after 56.02.">
+    <section class="slide active" data-section="Introduction" data-title="ARC-AGI-3 · Team Turducken" data-time="0:00 – 0:45"
+      data-notes="Hi everyone — today I'm walking through Team Turducken's submission to ARC Prize 2026 (ARC-AGI-3). We climbed from 7.36 to 56.02 across ~1,950 logged GCP runs, standing 5th out of 4,923 teams when public play closed and finishing 11th overall for a Gold Medal. The story follows a very concrete systems progression: first the problem & raw hardware limits, then the basic swapping harness, then memory optimizations that free VRAM for bigger contexts and more lanes, then single-GPU inference optimizations, and finally why RL and post-56.02 speedups stopped paying off.">
       <div class="slide-inner">
-        <div class="hero-grid">
+        <div class="title-stage">
+          <div class="badge-row">
+            <span class="pill gold">Gold Medal · 11th / 4,923 Teams</span>
+            <span class="pill green">5th at Public Close · 56.02</span>
+            <span class="pill blue">1× RTX PRO 6000 · 9 Hours</span>
+          </div>
+
           <div>
-            <div class="badge-row">
-              <span class="pill gold">Gold Medal · 11th / 4,923</span>
-              <span class="pill green">5th at Public Close · 56.02</span>
+            <div class="kicker" style="margin-bottom: 10px;"><span class="dot"></span>ARC Prize 2026 · ARC-AGI-3 Submission</div>
+            <h1 class="hero-title">Team Turducken:<br>Harness, Memory &amp; Inference</h1>
+          </div>
+
+          <p class="hero-sub">
+            How we scaled <code>Qwen3.8-Flash-Next</code> from <strong>296 → 2,150 tok/s</strong> across 110 unseen interactive games on a single 96 GB GPU — and why speed eventually stopped buying score.
+          </p>
+
+          <div class="hero-roadmap">
+            <div class="road-step s1">
+              <div class="rs-k">Act I · Harness</div>
+              <b>Swap, Trim &amp; Re-Prefill</b>
+              <span>How 110 conversations share one GPU — plus KV splicing &amp; prefix caching.</span>
             </div>
-            <h1 class="hero-title">Stuffing the<br>Turducken</h1>
-            <p class="hero-sub">
-              Single-GPU inference engineering, harness design, failed RL, and knowing when speed stops paying off in <strong>ARC-AGI-3</strong>.
-            </p>
-            <div class="hero-stats">
-              <div class="hero-stat">
-                <b>7.36 → 56.02</b>
-                <span>Public LB climb (32 days)</span>
-              </div>
-              <div class="hero-stat">
-                <b>2,150 tok/s</b>
-                <span>1× RTX PRO 6000 · 32 lanes</span>
-              </div>
-              <div class="hero-stat">
-                <b>~1,950 runs</b>
-                <span>Full logged GCP evaluations</span>
-              </div>
+            <div class="road-step s2">
+              <div class="rs-k">Act II · Memory</div>
+              <b>Free VRAM = Lanes</b>
+              <span>Serving as-is hits a memory wall. Freeing GBs buys context &amp; 32 lanes.</span>
             </div>
-            <div class="hero-author">
-              <strong>Son Pham</strong> · Team Turducken<br>
-              <span>ARC Prize 2026 (ARC-AGI-3) · Use <code>←</code> <code>→</code> to navigate · <code>N</code> notes · <code>G</code> overview · <code>F</code> fullscreen</span>
+            <div class="road-step s3">
+              <div class="rs-k">Act III · Inference</div>
+              <b>69 Shipped Speedups</b>
+              <span>Cutting decode, prefill &amp; invisible scheduler overhead by 72%.</span>
+            </div>
+            <div class="road-step s4">
+              <div class="rs-k">Act IV · Limits</div>
+              <b>RL &amp; Token Quality</b>
+              <span>8 RL attempts, the 56.02 plateau, and when to stop optimizing speed.</span>
             </div>
           </div>
 
-          <figure class="art-frame" style="height: min(76vh, 560px); margin: 0;">
-            <img src="assets/00-turducken.webp" alt="Team Turducken stuffing engineering optimizations into the mechanical turkey">
-          </figure>
+          <div class="hero-author">
+            <div><strong>Son Pham</strong> · Team Turducken (Son Pham, Keith Tyser, Mark Barney, Slow∞Loop, Ronen Dunlea et al.)</div>
+            <div><code>←</code> <code>→</code> navigate · <code>N</code> notes · <code>G</code> slides · <code>F</code> fullscreen</div>
+          </div>
         </div>
       </div>
     </section>
 
     <!-- ============================================================ -->
-    <!-- SLIDE 2 · WHAT IS ARC-AGI-3 & WHY A TURDUCKEN?               -->
+    <!-- SLIDE 2 · 25 TRAIN (5x5) → 110 EVAL (55 PUBLIC + 55 PRIVATE) -->
     <!-- ============================================================ -->
-    <section class="slide" data-section="Introduction" data-title="ARC-AGI-3 & The Turducken Stack" data-time="1:00 – 2:15"
-      data-notes="ARC-AGI-3 is completely different from static ARC grids: 110 unseen, rule-free interactive pixel games (64×64 grids, zero instructions). The agent has to probe the world, discover physics and goals from scratch, and clear multi-level puzzles — all inside one 9-hour single-GPU box. Because every move takes 1,000+ reasoning tokens, GPU throughput converts directly into moves, and moves convert into levels. Why 'Turducken'? Like the Louisiana dish — chicken inside duck inside turkey — Tufa Labs' harness is our chicken, Daniel Franzen's Oct 1 Milestone 2 notebook is the duck, and our 191 speed & harness optimizations are the outer turkey. Click each layer if you want to highlight what it brought.">
+    <section class="slide" data-section="Problem Setup" data-title="25 Train → 110 Eval (55 Public + 55 Private)" data-time="0:45 – 1:45"
+      data-notes="Here is what ARC-AGI-3 actually looks like. Every game is a 64×64 interactive pixel environment with zero instructions — the agent must explore, infer the mechanics from scratch, and clear multiple levels. During development, we have full access to 25 official games shown in this 5×5 grid on the left. At evaluation time on Kaggle, our offline container faces 110 completely unseen games under one 9-hour single-GPU clock: 55 games make up the Public Leaderboard (where we stood 5th at 56.02) and 55 held-out games make up the Private Leaderboard (final Gold Medal, 11th / 4,923).">
       <div class="slide-inner">
         <div class="slide-head">
-          <div class="kicker"><span class="dot"></span>The Competition &amp; The Metaphor</div>
-          <h2 class="slide-title">110 unseen rule-free games, 1 GPU, 9 hours — why a Turducken?</h2>
-          <p class="slide-sub">Every game is an agent thinking 1,000+ tokens per move. Faster inference means more moves — and more moves mean more cleared levels.</p>
+          <div class="kicker"><span class="dot"></span>The Competition Split · Unseen Rule-Free Games</div>
+          <h2 class="slide-title">25 known games for development → 110 unseen games at eval</h2>
+          <p class="slide-sub">64×64 pixel worlds with zero written rules. Agents must experiment, deduce mechanics, and solve multi-level puzzles inside one offline 9-hour run.</p>
         </div>
 
         <div class="slide-body">
-          <div class="grid-2">
-            <div class="col">
-              <div class="card accent-top" style="flex: 1;">
-                <div class="card-label">The ARC-AGI-3 Challenge</div>
-                <h3>Discover unknown rules in real time</h3>
-                <ul class="clean-list" style="margin-top: 8px;">
-                  <li><strong>110 hidden interactive games:</strong> 64×64 pixel grids, multi-level progression, zero written rules or manuals.</li>
-                  <li><strong>Strict single-card budget:</strong> 1× <code>RTX PRO 6000</code> (96 GB VRAM), ~9-hour wall clock (our 56.02 run took <strong>9 h 13 m</strong>).</li>
-                  <li><strong>Test-time reasoning bottleneck:</strong> Agents write Python, inspect rendered frames, form hypotheses, and debug failed moves under a hard clock.</li>
-                  <li><strong>Built on open sharing:</strong> Built directly on Tufa Labs' harness and Daniel Franzen's Oct 1 Milestone 2 notebook (<code>Qwen3.8-Flash-Next</code>, Intel 4-bit AutoRound).</li>
-                </ul>
+          <div class="split-diagram">
+            <!-- Left: 25 Train Games (5x5 real thumbnails) -->
+            <div class="card accent-top">
+              <div style="display:flex; justify-content:space-between; align-items:baseline; gap:8px;">
+                <div>
+                  <div class="card-label" style="color:var(--accent); margin-bottom:2px;">Train / Dev Access</div>
+                  <h3 style="margin:0;">25 Official Games (5×5)</h3>
+                </div>
+                <span class="pill green">Visible locally</span>
               </div>
-              <div class="callout">
-                <strong>Core equation of October:</strong> Even if you already have an intelligent model, running it 3.6× faster gives you 3.6× more of that intelligence per game — <em>until it doesn't</em>.
-              </div>
+              <div class="train-grid-5x5" id="trainGrid25" aria-label="5 by 5 grid of the 25 official ARC-AGI-3 games"></div>
             </div>
 
-            <div class="col">
-              <div class="card" style="flex: 1;">
-                <div class="card-label">Interactive · Click a nested layer to inspect</div>
-                <div class="nest-stack" id="turduckenStack">
-                  <button type="button" class="nest-layer active" data-layer="turkey">
-                    <div class="nest-top">
-                      <span class="nest-name">Outer Layer · The Turkey (Team Turducken)</span>
-                      <span class="nest-role">605 → 2,150 tok/s</span>
-                    </div>
-                    <div class="nest-desc">191 named speed changes (69 shipped), 32 concurrent lanes, NVFP4 KV cache, MoE expert pruning, persistent notes, checked play &amp; host-RAM tier.</div>
-                  </button>
-                  <button type="button" class="nest-layer" data-layer="duck">
-                    <div class="nest-top">
-                      <span class="nest-name">Middle Layer · The Duck (Daniel Franzen, Oct 1)</span>
-                      <span class="nest-role">605 tok/s · 10 lanes</span>
-                    </div>
-                    <div class="nest-desc">Milestone 2 public notebook: <code>Qwen3.8-Flash-Next</code> (Intel W4A16 AutoRound), custom SGLang fork with MTP speculative drafting, Python sandbox loop.</div>
-                  </button>
-                  <button type="button" class="nest-layer" data-layer="chicken">
-                    <div class="nest-top">
-                      <span class="nest-name">Inner Core · The Chicken (Tufa Labs Harness)</span>
-                      <span class="nest-role">Observe → Reason → Act</span>
-                    </div>
-                    <div class="nest-desc">The June 30 milestone-winning tool-using game loop over TAAF: frame observation, action dispatch, level tracking, and iterative experimentation.</div>
-                  </button>
+            <!-- Middle Arrow -->
+            <div class="split-arrow" aria-hidden="true">
+              <div class="arr-glyph">→</div>
+              <div class="arr-lbl">Offline eval · 1 GPU · 9 hrs</div>
+            </div>
+
+            <!-- Right: 110 Eval Games (55 Public + 55 Private) -->
+            <div class="eval-stack">
+              <div class="eval-box pub">
+                <div class="eval-head">
+                  <h3>55 Public Leaderboard Games</h3>
+                  <span style="color:#19539b;">Scored daily · Our peak: 56.02 (5th)</span>
                 </div>
-                <div class="nest-detail" id="turduckenDetail" style="margin-top: 10px;">
-                  <strong>Turkey impact:</strong> Cut wall-clock per 1k tokens from <code>1,653 ms → 465 ms</code> (-72%), scaled live decoding from <code>10 → 32 games</code>, and climbed from <code>28.94 → 56.02</code> on Kaggle.
+                <div class="mystery-grid-55" id="pubGrid55" aria-label="55 unseen public leaderboard games"></div>
+              </div>
+
+              <div class="eval-box priv">
+                <div class="eval-head">
+                  <h3>55 Private Leaderboard Games</h3>
+                  <span style="color:#4f3ea8;">Hidden until close · Gold (11th / 4,923)</span>
                 </div>
+                <div class="mystery-grid-55" id="privGrid55" aria-label="55 unseen private leaderboard games"></div>
               </div>
             </div>
+          </div>
+
+          <div class="callout" style="padding: 9px 14px;">
+            <strong>Eval Total = 110 unseen games (55 Public + 55 Private)</strong> opening simultaneously on one GPU. Every game thinks 1,000+ tokens per move — so throughput turns directly into moves, and moves turn into cleared levels.
           </div>
         </div>
       </div>
     </section>
 
     <!-- ============================================================ -->
-    <!-- SLIDE 3 · THE BOX & THE GOLDEN RULE                          -->
+    <!-- SLIDE 3 · RAW HARDWARE BUDGET VS POPULAR MODEL SIZES         -->
     <!-- ============================================================ -->
-    <section class="slide" data-section="Introduction" data-title="The 96 GB Box & The Golden Rule" data-time="2:15 – 3:30"
-      data-notes="Here is the exact physical box behind our 56.02 run, read straight from the server startup log. On the 96 GB RTX PRO 6000: 46.2 GiB weights (after pruning 512 → 341 experts/layer), 6.2 GiB MTP drafter, 24.5 GiB NVFP4 KV cache holding 3.80M tokens, 10.1 GiB Mamba states, 8.0 GiB buffers. 34 games admitted, 32 decoding simultaneously (2 extra games run Python so lanes stay fed). Outside on ~177 GB Host RAM: a huge 94 GB BF16 per-layer embedding table plus a 24 GB write-through copy of the GPU cache. And before touching anything, we set one rule: Exact vs Lossy. Exact ships on a microbenchmark; Lossy must win full games. Hold onto that rule — breaking it is the climax of Act 4.">
+    <section class="slide" data-section="Hardware Budget" data-title="Hardware Budget vs. Open Model Sizes" data-time="1:45 – 3:00"
+      data-notes="Before talking about our solution, let's look at the raw physical constraints every team starts with. Kaggle gives every submission the exact same box: 1× NVIDIA RTX PRO 6000 with 96 GB of fast GPU VRAM (~1.54 TB/s), about 177 GB of usable Host CPU RAM over PCIe, and a 9-hour wall clock. Now compare that 96 GB VRAM ceiling against popular open-weight models on the right. A dense 27B/32B model fits easily in BF16 (~54–64 GB), but wasn't strong enough on hard games. Qwen-72B in BF16 (~144 GB) doesn't fit at all without 4-bit quantization (~40 GB). Frontier 671B MoE models (~670 GB FP8) are 7× bigger than the card. And Qwen3.8-Flash-Next (512-expert MoE) — the strongest model that actually fits — takes ~280+ GB in BF16, and even in Intel's 4-bit AutoRound quantization eats ~70–76 GB of GPU VRAM PLUS ~94 GB of BF16 per-layer embeddings in Host RAM! That leaves almost no VRAM headroom for 110 simultaneous multi-turn games.">
       <div class="slide-inner">
         <div class="slide-head">
-          <div class="kicker blue"><span class="dot"></span>Hardware Budget · 56.02 Startup Log</div>
-          <h2 class="slide-title">The Box: 110 games, 96 GB VRAM, 177 GB RAM, 9 hours</h2>
-          <p class="slide-sub">Every optimization is a trade inside this box: free memory to run more games at once, or make each decode step cheaper.</p>
+          <div class="kicker blue"><span class="dot"></span>The Starting Constraint · Before Any Optimization</div>
+          <h2 class="slide-title">What's in the box — and how big are frontier open models?</h2>
+          <p class="slide-sub">Every team starts with 96 GB of GPU VRAM and ~177 GB of Host RAM. Strong models alone consume almost the entire card before a single game begins.</p>
         </div>
 
         <div class="slide-body">
-          <div class="grid-2-wide-left">
-            <div class="card blue-top">
-              <div class="card-label">NVIDIA RTX PRO 6000 Blackwell · 96 GB VRAM</div>
-              <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:2px;">
-                <h3>34 games admitted · 32 decoding at once</h3>
-                <span class="mono" style="font-size:12px; color:var(--c-decode); font-weight:600;">2,150 tok/s whole-run</span>
-              </div>
-              <p style="font-size:12.5px;">32 active decode lanes step together; 2 extra admitted games run Python sandboxes to absorb lane idle time.</p>
-
-              <div class="lanes-grid" aria-label="32 decoding lanes plus 2 admitted waiting games">
-                <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
-                <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="wait"></i><i class="wait"></i>
-              </div>
-
-              <div class="card-label" style="margin-top:12px;">VRAM Allocation (95.0 GiB usable)</div>
-              <div class="membar" role="img" aria-label="VRAM split: 46.2 weights, 6.2 draft, 24.5 NVFP4 KV cache, 10.1 Mamba, 8.0 buffers">
-                <span style="width:48.6%; background:var(--c-decode);" title="Weights 46.2 GiB">46.2G weights</span>
-                <span style="width:6.5%; background:var(--c-new);" title="Draft 6.2 GiB">6.2</span>
-                <span style="width:25.8%; background:var(--c-reread);" title="History KV 24.5 GiB">24.5G NVFP4 KV</span>
-                <span style="width:10.6%; background:var(--c-yellow);" title="Mamba 10.1 GiB">10.1</span>
-                <span class="hatch" style="width:8.5%;" title="Buffers 8.0 GiB">8.0</span>
-              </div>
-              <div class="memleg">
-                <span><i style="background:var(--c-decode)"></i>Weights 46.2 GiB (341/512 exp)</span>
-                <span><i style="background:var(--c-new)"></i>Draft 6.2 GiB</span>
-                <span><i style="background:var(--c-reread)"></i>KV 24.5 GiB (3.80M tok)</span>
-                <span><i style="background:var(--c-yellow)"></i>Mamba 10.1 GiB (180 slots)</span>
-                <span><i class="hatch"></i>Buffers 8.0 GiB</span>
-              </div>
-
-              <div class="step-strip">
-                <div>Decode step<b>35.1 ms</b></div>
-                <div>Accepted / pass<b>3.25 tok</b></div>
-                <div>Experts read / step<b>~20 GB</b></div>
-              </div>
-            </div>
-
+          <div class="grid-2-wide-right">
             <div class="col">
-              <div class="card teal-top" style="flex: 1;">
-                <div class="card-label">Host RAM · ~177 GB Pinned</div>
-                <div class="col" style="gap: 8px; margin-top: 4px;">
-                  <div class="ram-item">
-                    <b>Per-layer embedding table · ~94 GB (BF16)</b>
-                    Looked up per token outside the card — consumes over half of host RAM.
-                  </div>
-                  <div class="ram-item tier">
-                    <b>Write-through KV cache copy · 24 GB</b>
-                    Evicted histories reload over PCIe instead of recomputing. Evictions: <code>9 → 0</code>.
-                  </div>
-                  <div class="ram-item">
-                    <b>Python sandboxes + page cache · ~59 GB</b>
-                    Isolated game runners, 140k context / 52k trim retention, T = 0.5.
-                  </div>
+              <div class="card" style="flex: 1; gap: 10px;">
+                <div class="card-label">Raw Kaggle Hardware Budget</div>
+                <div class="hw-spec vram">
+                  <div class="hw-k">GPU VRAM (Fast HBM · ~1.54 TB/s)</div>
+                  <div class="hw-v">96 GB</div>
+                  <div class="hw-s">1× NVIDIA RTX PRO 6000 Blackwell (~95 GiB usable). Must hold weights + draft + KV cache + activations.</div>
+                </div>
+                <div class="hw-spec ram">
+                  <div class="hw-k">Host CPU RAM (Over PCIe)</div>
+                  <div class="hw-v">~177 GB</div>
+                  <div class="hw-s">Pinned host memory. Holds offloaded embedding tables (~94 GB for Flash-Next), Python sandboxes, or KV spill.</div>
+                </div>
+                <div class="hw-spec">
+                  <div class="hw-k">Wall Clock &amp; Concurrency</div>
+                  <div class="hw-v">9 Hours · 110 Games</div>
+                  <div class="hw-s">Offline container, no internet. ~5 min/game if run serially — must batch many games in parallel.</div>
                 </div>
               </div>
-
-              <div class="callout orange">
-                <strong>The Golden Rule before every change:</strong><br>
-                <span class="tag exact">EXACT</span> Bit-for-bit identical output → ship on a speed bench alone.<br>
-                <span class="tag lossy">LOSSY</span> Changes what the model says → <em>must win full games first</em>.
-              </div>
             </div>
+
+            <div class="chart-card">
+              <div class="chart-head">
+                <span class="chart-title">Model Weight Footprints vs. 96 GB GPU VRAM Ceiling</span>
+                <div class="chart-legend">
+                  <span><i style="background:var(--c-decode)"></i>Fits in 96 GB GPU</span>
+                  <span><i style="background:var(--c-new)"></i>Exceeds 96 GB GPU</span>
+                  <span><i style="background:var(--c-reread)"></i>Host RAM offload</span>
+                </div>
+              </div>
+              <div class="svg-wrap" id="chartModelSizes"></div>
+            </div>
+          </div>
+
+          <div class="callout orange" style="padding: 9px 14px;">
+            <strong>The immediate squeeze:</strong> <code>Qwen3.8-Flash-Next</code> (Intel 4-bit AutoRound) is the best open model that fits — yet out of the box its weights take <strong>~70–76 GB of VRAM</strong> (plus <strong>~94 GB</strong> in Host RAM), leaving barely <strong>11–14 GB</strong> for KV cache across 110 games.
           </div>
         </div>
       </div>
     </section>
 
     <!-- ============================================================ -->
-    <!-- SLIDE 4 · ACT I: HARNESS ITERATION & MEASUREMENT             -->
+    <!-- SLIDE 4 · ACT I: THE BASIC GAME-PLAYING HARNESS              -->
     <!-- ============================================================ -->
-    <section class="slide" data-section="Act I · Harness" data-title="Part 1: Harness Iteration & Noise" data-time="3:30 – 4:45"
-      data-notes="Act 1 is the harness — everything between the model and the game. Kaggle only gives one submission per day, and a single score is noisy. So we built an offline evaluation board called Score Climb: 50 games (25 public + 25 copycats we built), 2–4 hours per run on GCP Spot RTX PRO 6000s. Copycats tracked Kaggle best (r = 0.81 over 9 submissions), while the hardest public games didn't track it at all. The brutal reality: 8 identical control runs had a standard deviation of 1.9 points. Two runs can only resolve a ~4-point shift. Most clever harness ideas simply drowned in noise.">
+    <section class="slide" data-section="Act I · Harness" data-title="Part 1: The Game-Playing Harness" data-time="3:00 – 4:15"
+      data-notes="Act 1 starts with the harness — the machinery between the model and the game. We built on Tufa Labs' tool-using harness and Daniel Franzen's Oct 1 Milestone 2 notebook. Each turn, the 64×64 board is rendered at 8× as a 512px image (256 image tokens), and the model writes Python in an isolated sandbox to act on the game. On top of that loop, four additions mattered most: (1) Harness-owned markdown notes surviving timeouts & trims (head+tail past 6k chars); (2) Goal-first framing on turn 1; (3) Checked play (run_checked halts a batch at the first unexpected board state) and check_rule against recorded transitions; (4) Temperature cooled to 0.5. But the hardest harness problem wasn't prompting — it was scheduling 110 long conversations through one card.">
       <div class="slide-inner">
         <div class="slide-head">
           <div class="kicker"><span class="dot"></span>Act I · The Game-Playing Harness</div>
-          <h2 class="slide-title">Measuring progress when every run has ±1.9 pt noise</h2>
-          <p class="slide-sub">Kaggle grants one submission per day. Before changing anything, we had to build an offline board — and measure its noise floor.</p>
-        </div>
-
-        <div class="slide-body">
-          <div class="grid-2-wide-left">
-            <figure class="art-frame" style="margin: 0;">
-              <img src="assets/01-harness.webp" alt="Team Turducken tuning the harness in the garage">
-            </figure>
-
-            <div class="col">
-              <div class="card accent-top">
-                <div class="card-label">Offline Evaluation · Score Climb</div>
-                <h3>50 games on GCP G4 Spot RTX PRO 6000</h3>
-                <ul class="clean-list" style="margin-top: 6px;">
-                  <li><strong>25 official public games + 25 "copycat" games</strong> (one authored mirror per public game), 2–4 hrs/run at 32 lanes.</li>
-                  <li>Copycats tracked Kaggle best (<code>r = 0.81</code> across 9 submissions); hardest public games didn't track Kaggle at all.</li>
-                </ul>
-                <div class="loop-flow" style="margin-top: 10px;">
-                  <span class="loop-step">Idea</span><span class="loop-arrow">→</span>
-                  <span class="loop-step">2 board runs</span><span class="loop-arrow">→</span>
-                  <span class="loop-step">Read traces</span><span class="loop-arrow">→</span>
-                  <span class="loop-step">10-game check</span><span class="loop-arrow">→</span>
-                  <span class="loop-step">Submit</span>
-                </div>
-              </div>
-
-              <div class="metric-row" style="grid-template-columns: 1fr 1fr;">
-                <div class="metric orange">
-                  <div class="m-k">Board Noise (8 Controls)</div>
-                  <div class="m-v">σ = 1.9 pts</div>
-                  <div class="m-s">2 runs only resolve ≥4 pts</div>
-                </div>
-                <div class="metric violet">
-                  <div class="m-k">Kaggle Resubmit Swing</div>
-                  <div class="m-v">±3.4 pts</div>
-                  <div class="m-s">53.70 → 50.34, identical code</div>
-                </div>
-              </div>
-
-              <div class="callout">
-                <strong>Honest truth of ARC-AGI-3:</strong> Most harness ideas drowned in noise — the few that survived were structural, not prompt phrasing.
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ============================================================ -->
-    <!-- SLIDE 5 · WHAT THE MODEL SEES & HOW IT PLAYS                 -->
-    <!-- ============================================================ -->
-    <section class="slide" data-section="Act I · Harness" data-title="What the Model Sees & Plays" data-time="4:45 – 6:00"
-      data-notes="On top of Daniel's Python-execution harness (where each 64×64 board is rendered at 8× as a 512px image = 256 vision tokens), four things made the 56.02 harness loop actually learn: (1) Harness-owned markdown notes that survive tool timeouts and context trims (shown head+tail past 6k chars); (2) Goal first — writing what 'solved' looks like on turn 1; (3) Checked play (run_checked halts a move batch on the first unexpected state) plus check_rule against recorded transitions; (4) Lower temperature 0.8 → 0.6 → 0.5. Parallel team branches also surfaced valuable patterns: C5m recoverable sandboxes (54 timeouts vs 3), GUIDE/WORKING memory lifecycles, and parent-verified host facts. And trace forensics showed why we lost points: 31 points lost to uncleared levels vs only 7 to move efficiency — and 35% of moves looped back to an earlier state.">
-      <div class="slide-inner">
-        <div class="slide-head">
-          <div class="kicker"><span class="dot"></span>Act I · Harness Architecture</div>
-          <h2 class="slide-title">Engineering the conditions for learning — not just prompts</h2>
-          <p class="slide-sub">The model writes Python to act and sees each 64×64 board as a 512 px image (256 tokens). The harness controls what survives failure and forgetting.</p>
+          <h2 class="slide-title">How one agent plays — and why 110 games create a scheduling crisis</h2>
+          <p class="slide-sub">Built on Tufa Labs' harness and Daniel Franzen's Milestone 2 notebook: each turn sees a 512 px board frame (256 tokens) and executes Python to probe the world.</p>
         </div>
 
         <div class="slide-body">
           <div class="grid-4">
             <div class="card accent-top">
-              <div class="card-label">Shipped in 56.02 · Memory</div>
+              <div class="card-label">1 · Persistent Memory</div>
               <h3>Harness-Owned Notes</h3>
-              <p>One markdown <code>notes</code> file per game owned by the harness — survives Python timeouts, context trims, and level transitions. Shown as <strong>head + tail</strong> past 6,000 chars so founding rules &amp; latest clues both stay visible.</p>
+              <p>One markdown <code>notes</code> file per game kept outside the disposable conversation. Survives Python timeouts, context trims, and swaps. Past 6,000 chars, shown as <strong>head + tail</strong> so early rules and latest clues both persist.</p>
             </div>
             <div class="card blue-top">
-              <div class="card-label">Shipped in 56.02 · Framing</div>
-              <h3>Goal First &amp; Sampling</h3>
-              <p>On turn 1 of every level, the agent writes what <em>"solved"</em> looks like into notes before acting. Temperature cooled across October (<code>0.8 → 0.6 → 0.5</code>, <code>top-p 0.95</code>, <code>top-k 20</code>) to stop erratic exploration.</p>
+              <div class="card-label">2 · Experimentation Tools</div>
+              <h3>Goal First &amp; Checked Play</h3>
+              <p>On turn 1 of every level, the agent writes what <em>"solved"</em> looks like before moving. <code>run_checked([(move, expect), ...])</code> halts at the first surprise; <code>check_rule()</code> tests hypotheses against recorded moves.</p>
             </div>
             <div class="card teal-top">
-              <div class="card-label">Shipped in 56.02 · Verification</div>
-              <h3>Checked Play &amp; Rule Checking</h3>
-              <p><code>run_checked([(move, expect), ...])</code> halts a batch at the first surprise instead of burning moves blindly. <code>check_rule(rule)</code> tests hypotheses against every recorded transition on the level.</p>
+              <div class="card-label">3 · Sampling &amp; Reliability</div>
+              <h3>Cooled Sampling &amp; Team Branches</h3>
+              <p>Temperature cooled <code>0.8 → 0.6 → 0.5</code> (<code>top-p 0.95</code>, <code>top-k 20</code>). Parallel branches also explored recoverable Python sandboxes (C5m), <code>GUIDE/WORKING</code> memory lifecycles, and parent-verified host execution receipts.</p>
             </div>
-            <div class="card violet-top">
-              <div class="card-label">Team Branches · Lessons Beyond 56.02</div>
-              <h3>Recoverable State &amp; Grounded Facts</h3>
-              <p><strong>C5m sandbox (Keith):</strong> retain helper functions across soft timeouts. <strong>dzj branch:</strong> split <code>GUIDE</code> (game rules) vs <code>WORKING</code> (level hypotheses) + read-only host execution receipts so planned ≠ executed.</p>
+            <div class="card orange-top">
+              <div class="card-label">4 · The Bottleneck Ahead</div>
+              <h3>110 Conversations vs. 1 Card</h3>
+              <p>Every game quickly grows toward <strong>140k tokens</strong>, while a single GPU can only hold a handful of active KV caches at once. That forces the core harness mechanism: <strong>trimming, swapping, and re-prefilling</strong>.</p>
             </div>
           </div>
 
@@ -306,14 +227,14 @@
               <div class="m-s">Lost to uncleared levels vs move efficiency</div>
             </div>
             <div class="metric blue">
-              <div class="m-k">Stuck Means Stuck</div>
+              <div class="m-k">4× Clock Test (540 min)</div>
               <div class="m-v">58 → 64 only</div>
-              <div class="m-s">Giving 4× the clock (540 min) barely moved board</div>
+              <div class="m-s">Hard losses were stalls, not missing actions</div>
             </div>
             <div class="metric violet">
               <div class="m-k">State Loops in Best Run</div>
               <div class="m-v">35% of moves</div>
-              <div class="m-s">Returned board to an earlier state (~19 games stuck L5+)</div>
+              <div class="m-s">Revisited an earlier board state (~19 stuck L5+)</div>
             </div>
           </div>
         </div>
@@ -321,67 +242,72 @@
     </section>
 
     <!-- ============================================================ -->
-    <!-- SLIDE 6 · TRIM, SWAP, WIPE (INTERACTIVE #2)                  -->
+    <!-- SLIDE 5 · ANIMATED SWAP / TRIM / RE-PREFILL + KV SPLICING    -->
     <!-- ============================================================ -->
-    <section class="slide" data-section="Act I · Context Management" data-title="Trim, Swap, Wipe: 110 Games on 1 Card" data-time="6:00 – 7:15"
-      data-notes="All 110 games start together, but the card only holds 3.8M KV tokens and decodes 32 lanes at once. So the harness orchestrates three lifecycle operations — click each card to see how the context window behaves. Trim fires at 140k tokens: keep system prompt, notes, and last 52k (~340 trims/run, only 8% of the clock). Swap happens ONLY right after a trim — the one moment swapping is free because the old prefix cache is already invalidated! Meanwhile, our 24 GB Host-RAM write-through copy dropped evicted games losing history from 9 → 0. Wipe ('fresh eyes') fires if a level burns 120k tokens without clearing: write a ≤400-word handover note, clear the thread, continue on the same board (max 3/level). Look at the bottom comparison: simple verbatim trim beat rolling summaries (-22% speed), window summaries (-4.4 pts Kaggle), and lossy KV splice (0/3 on Kaggle).">
+    <section class="slide" data-section="Act I · Swapping Harness" data-title="Swap, Trim, Re-Prefill (and KV Splicing)" data-time="4:15 – 6:00"
+      data-notes="This animation shows the very basic swapping mechanism at the heart of our harness. Watch Slot 1: active games decode until a conversation hits the 140k window. Step 2 (Trim): we drop the old middle turns and keep System + Notes + the last 52k tokens. Because the prefix changed, the old KV cache is now invalidated anyway! Step 3 (Swap): THAT exact moment is when swapping is free — Slot 1 yields to a waiting game from the 110-game priority queue (swap, swap, swap). Step 4 (Re-Prefill): the incoming game must re-prefill its kept 52k tokens from scratch (~340 trims/run = half of all prompt tokens, 8% of the clock). Now toggle 'KV Splicing' at the top: what if we skip re-prefilling completely by shifting the surviving 52k KV cache blocks straight up in place? Splicing eliminates re-prefill time completely in theory! (In practice, shifting KV blocks without re-reading is lossy — it looked fine locally, then lost 3/3 on Kaggle, which we'll come back to.) Also note Wipe ('fresh eyes') clears a stuck thread at 120k tokens with a ≤400-word handover.">
       <div class="slide-inner">
         <div class="slide-head">
-          <div class="kicker blue"><span class="dot"></span>Act I · Context Lifecycle · Interactive</div>
-          <h2 class="slide-title">Trim, Swap, Wipe: juggling 110 conversations on one GPU</h2>
-          <p class="slide-sub">Click any lifecycle event below to inspect how the 140k context window and 34 active slots behave. <strong>Notes survive all three.</strong></p>
+          <div class="kicker blue"><span class="dot"></span>Act I · Core Harness Loop · Live Animation</div>
+          <h2 class="slide-title">Swap, trim, re-prefill — and the KV splicing shortcut</h2>
+          <p class="slide-sub">All 110 games rotate through active GPU slots. Toggle between standard <strong>Swap + Re-Prefill</strong> and <strong>KV Splicing</strong> (pushing KV blocks straight up without re-prefill).</p>
         </div>
 
         <div class="slide-body">
-          <div class="ctx-cards" id="ctxCards">
-            <button type="button" class="ctx-card active" data-mode="trim">
-              <div class="ctx-h"><strong>1. Trim</strong><span>at 140k tokens</span></div>
-              <p>Keep system prompt, notes, and last <code>52k</code> tokens. Prefix shifts, so kept 52k is re-read cleanly from scratch.</p>
-              <div class="ctx-stat">~340 trims/run · 50% of prompt tok · 8% of clock</div>
-            </button>
-            <button type="button" class="ctx-card" data-mode="swap">
-              <div class="ctx-h"><strong>2. Swap</strong><span>right after trim</span></div>
-              <p>Game yields its slot at the exact moment its cache is already cold; priority queue picks next of 76 waiting games.</p>
-              <div class="ctx-stat">34 slots / 110 games · 24 GB RAM copy: evictions 9 → 0</div>
-            </button>
-            <button type="button" class="ctx-card" data-mode="wipe">
-              <div class="ctx-h"><strong>3. Wipe (Fresh Eyes)</strong><span>120k tok stuck</span></div>
-              <p>Model writes a ≤400-word handover note, thread clears, and play resumes on the same board without stale beliefs.</p>
-              <div class="ctx-stat">At most 3 wipes per level · breaks tunnel vision</div>
-            </button>
-          </div>
-
-          <div class="ctx-viz">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
-              <span class="mono" style="font-size:12px; font-weight:700;" id="ctxVizTitle">TRIM · Window hits 140k → drop middle 88k, re-read 52k tail + notes</span>
-              <span class="mono" style="font-size:11.5px; color:var(--accent); font-weight:600;">Always preserved: System Prompt + Harness Notes</span>
+          <div class="anim-shell">
+            <div class="anim-toolbar">
+              <div class="seg-toggle" id="swapModeToggle">
+                <button type="button" class="seg-btn active" data-mode="swap">Standard: Trim → Swap → Re-Prefill</button>
+                <button type="button" class="seg-btn good" data-mode="splice">Shortcut: KV Splicing (No Re-Prefill)</button>
+              </div>
+              <div style="display:flex; align-items:center; gap:6px;">
+                <button type="button" class="hud-btn active" id="animPlayBtn">Pause</button>
+                <button type="button" class="hud-btn" id="animStepBtn">Step →</button>
+              </div>
             </div>
-            <div class="ctx-bar-wrap" id="ctxBar"></div>
-            <div class="mono" style="font-size:11.5px; color:var(--ink-2);" id="ctxVizNote"></div>
+
+            <div class="phase-strip" id="phaseStrip">
+              <button type="button" class="phase-pill active" data-phase="0"><strong>1. Decode</strong>Fill active slots toward 140k</button>
+              <button type="button" class="phase-pill" data-phase="1"><strong>2. Trim @ 140k</strong>Keep Sys + Notes + last 52k</button>
+              <button type="button" class="phase-pill" data-phase="2"><strong>3. Swap Slot</strong>Yield cold slot to waiting queue</button>
+              <button type="button" class="phase-pill" data-phase="3"><strong>4. Re-Prefill</strong>Incoming game reads its 52k</button>
+            </div>
+
+            <div class="anim-stage">
+              <!-- Active GPU Slots -->
+              <div class="gpu-box">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <span class="card-label" style="color:var(--c-decode); margin:0;">Active GPU Slots (Decoding Together)</span>
+                  <span class="mono" style="font-size:10.5px; color:var(--muted);">Window: 140k · Keep: 52k</span>
+                </div>
+                <div id="gpuSlots" style="display:flex; flex-direction:column; gap:8px; flex:1; justify-content:center;"></div>
+                <div class="mono" style="font-size:11px; color:var(--ink-2); background:#fff; border:1px solid var(--line); border-radius:7px; padding:6px 10px;" id="animCaption"></div>
+              </div>
+
+              <!-- Swap Bridge -->
+              <div class="swap-bridge">
+                <div class="swap-badge" id="bridgeOut">OUT →<br>Queue</div>
+                <div style="font:700 18px var(--mono); color:var(--muted);">⇄</div>
+                <div class="swap-badge" id="bridgeIn">← IN<br>Next Game</div>
+              </div>
+
+              <!-- Waiting Queue + Host RAM -->
+              <div class="queue-box">
+                <div class="card-label" style="margin:0;">Waiting Queue (110 Total Games)</div>
+                <div class="q-list" id="queueList"></div>
+                <div class="mono" style="font-size:10.5px; color:#0f6848; background:var(--c-reread-soft); border:1px solid #96dec2; border-radius:6px; padding:6px 8px;">
+                  <strong>24 GB Host-RAM Copy:</strong> write-through cache drops surprise evictions <code>9 → 0</code>.
+                </div>
+              </div>
+            </div>
           </div>
 
           <div class="grid-2" style="flex: 0 0 auto;">
-            <div class="card muted" style="padding: 10px 14px;">
-              <div class="card-label" style="color:var(--accent);">What Paid Off</div>
-              <table class="data-table">
-                <tbody>
-                  <tr><td>Window 128k → 140k (Mamba 212→180)</td><td class="num val-good">re-read 12%→8%</td></tr>
-                  <tr><td>Keep 58k → 52k after trim</td><td class="num val-good">64.4 board best</td></tr>
-                  <tr><td>24 GB Host-RAM write-through copy</td><td class="num val-good">prefill 23%→15%</td></tr>
-                  <tr><td>34 admitted over 32 decode lanes</td><td class="num val-good">+4.7 (75-game)</td></tr>
-                </tbody>
-              </table>
+            <div class="callout" style="padding: 8px 13px;">
+              <strong>Fresh Eyes (Wipe):</strong> Stuck 120k tokens on one level? Write a ≤400-word handover note, wipe the thread, resume on the same board (max 3/level). <strong>Notes survive every trim, swap, and wipe.</strong>
             </div>
-            <div class="card muted" style="padding: 10px 14px;">
-              <div class="card-label" style="color:var(--c-new);">What Flopped</div>
-              <table class="data-table">
-                <tbody>
-                  <tr><td>Rolling summary instead of trim</td><td class="num val-bad">−22% speed, 0 gain</td></tr>
-                  <tr><td>One-shot summary when window fills</td><td class="num val-bad">41.97 → 37.56</td></tr>
-                  <tr><td>Splice (rebuild KV instead of re-read)</td><td class="num val-bad">lost 3/3 Kaggle</td></tr>
-                  <tr><td>Hard-reset stuck levels (20–90m)</td><td class="num val-bad">lost at every T</td></tr>
-                </tbody>
-              </table>
+            <div class="callout orange" style="padding: 8px 13px;">
+              <strong>KV Splicing trade-off:</strong> Pushing surviving KV blocks straight up skips the 52k re-prefill entirely — clean in theory, but lossy in practice (tied locally, lost <strong>3/3</strong> on Kaggle).
             </div>
           </div>
         </div>
@@ -389,13 +315,13 @@
     </section>
 
     <!-- ============================================================ -->
-    <!-- SLIDE 7 · THE ONE-CHARACTER CACHE BUG (INTERACTIVE #3)       -->
+    <!-- SLIDE 6 · ONE CHARACTER BROKE THE PREFIX CACHE               -->
     <!-- ============================================================ -->
-    <section class="slide" data-section="Act I · Prefix Cache" data-title="One Blank Line Cost 8% Speed" data-time="7:15 – 8:15"
-      data-notes="My favorite bug of the entire competition. Our harness normalized whitespace when storing the model's previous answer — squeezing a blank line (\n\n, which is BPE token 271) into a single newline (\n, token 198). On Turn N+1, the prefix cache matched up to that exact character and then busted for the entire rest of the turn! Toggle between 'Buggy' and 'Verbatim' to see the cache hit boundary jump. Fixing that single character jumped answer cache reuse from 38% to 95–100% of turns, cut turn-content tokens read from 3.4M to 2.0M, and gave +8% whole-run throughput for free. Lesson: treat the prefix cache as a strict byte-for-byte contract.">
+    <section class="slide" data-section="Act I · Prefix Cache" data-title="One Blank Line Cost 8% Speed" data-time="6:00 – 7:00"
+      data-notes="Because every re-prefill costs precious wall clock, protecting the prefix cache is critical. Our favorite bug: the harness squeezed blank lines when saving the model's previous answer — turning \n\n (BPE token 271) into \n (token 198). On Turn N+1, the prefix cache broke right at that single character and recomputed the rest of every answer! Toggle 'Verbatim' to see the hit boundary snap across the entire turn: answer reuse jumped from 38% to 95–100%, turn-content tokens read fell 3.4M → 2.0M, and whole-run throughput jumped +8% with zero quality loss.">
       <div class="slide-inner">
         <div class="slide-head">
-          <div class="kicker orange"><span class="dot"></span>Act I · Prefix Cache Forensics · Interactive</div>
+          <div class="kicker orange"><span class="dot"></span>Act I · Prefix Cache Contract · Interactive</div>
           <h2 class="slide-title">One squeezed blank line broke the KV cache on every turn</h2>
           <p class="slide-sub">In BPE tokenization, <code>\n\n</code> is token <code>271</code> and <code>\n</code> is token <code>198</code>. Normalizing one character invalidated the rest of every prompt.</p>
         </div>
@@ -463,7 +389,7 @@
             <div class="metric green">
               <div class="m-k">Whole-Run Speed Gain</div>
               <div class="m-v">1,674 → 1,807</div>
-              <div class="m-s">+8% tok/s · zero quality loss</div>
+              <div class="m-s">+8% tok/s · exact, zero quality loss</div>
             </div>
           </div>
         </div>
@@ -471,15 +397,15 @@
     </section>
 
     <!-- ============================================================ -->
-    <!-- SLIDE 8 · THE EVALUATION GAP (INTERACTIVE #4)                -->
+    <!-- SLIDE 7 · OFFLINE EVAL & THE EVALUATION GAP                  -->
     <!-- ============================================================ -->
-    <section class="slide" data-section="Act I · Evaluation Gap" data-title="Board Liked 12. Kaggle Liked 3." data-time="8:15 – 9:30"
-      data-notes="This is the single most humbling chart from Act 1. Every row is a real submission we tested on BOTH our local Score Climb board (filled dot) and Kaggle (open ring), with an arrow from local to Kaggle. Look at the headline numbers: our local board liked 12 of these ideas; Kaggle agreed on only 3 and went DOWN on 9! Look at the orange rows: 'Predict before acting' was +0.7 and +2.3 locally, and cratered −11.5 and −4.6 on Kaggle. 'Relaxed acceptance 0.7' was +5.0 locally and −3.5 on Kaggle. 'Splice' looked great locally and lost 3/3 on Kaggle. Hover any row or toggle the filters to inspect the exact numbers.">
+    <section class="slide" data-section="Act I · Evaluation Gap" data-title="Board Liked 12. Kaggle Liked 3." data-time="7:00 – 8:15"
+      data-notes="One last reality check before moving to memory & inference: Kaggle gives 1 submission/day, so we built a 50-game offline board (Score Climb: 25 public + 25 copycats, 2–4 hrs on GCP Spot RTX PRO 6000s). Even with 8 identical controls, board SD was 1.9 pts and Kaggle same-package resubmission swung ±3.4 pts. Worse: our board liked 12 of these 17 ideas, while Kaggle agreed on only 3 and went DOWN on 9! Notice Splice (+2.6 board → −8.7 Kaggle), Predict-before-acting (+0.7 → −11.5), and Relaxed acceptance (+5.0 → −3.5). That's why we relied on our Golden Rule: exact speedups ship on microbenchmarks, lossy changes must prove themselves on Kaggle.">
       <div class="slide-inner">
         <div class="slide-head">
-          <div class="kicker orange"><span class="dot"></span>Act I · The Evaluation Gap · Interactive</div>
+          <div class="kicker orange"><span class="dot"></span>Act I · Offline Evaluation · Interactive</div>
           <h2 class="slide-title">Our local board liked 12 ideas. Kaggle agreed on 3.</h2>
-          <p class="slide-sub">Score delta vs. each package's control. Filled dot = local board; arrow points to open ring = Kaggle. Orange rows reversed sign.</p>
+          <p class="slide-sub">Offline Score Climb (25 public + 25 copycats, <code>σ = 1.9</code>; Kaggle resubmit swing <code>±3.4</code>). Filled dot = board Δ; arrow → open ring = Kaggle Δ.</p>
         </div>
 
         <div class="slide-body">
@@ -503,30 +429,116 @@
     </section>
 
     <!-- ============================================================ -->
-    <!-- SLIDE 9 · ACT II: INFERENCE OPTIMIZATION LADDER              -->
+    <!-- SLIDE 8 · ACT II: MEMORY OPTIMIZATION — SERVING AS-IS LIMIT  -->
     <!-- ============================================================ -->
-    <section class="slide" data-section="Act II · Inference" data-title="Part 2: 296 → 2,150 tok/s on 1 GPU" data-time="9:30 – 10:45"
-      data-notes="Act 2: Inference Engineering. We tracked 191 named speed optimizations (69 shipped in some build, 71 dropped, 51 parked). Most kernel work was done by parallel Claude agent threads, each with one focused job and a strict benchmark ledger, with us reviewing and deciding what shipped. Over 32 days on the exact same RTX PRO 6000 card, whole-run speed climbed from 296 tok/s on vLLM (7 games) → 605 on Daniel's SGLang notebook (10 games) → 1,873 after pruning a third of MoE experts and moving to 32 lanes → 2,150 in our 56.02 run. Notice the hatched bar at the bottom: 2,441 tok/s on Nov 1 — faster, and scored LOWER on Kaggle.">
+    <section class="slide" data-section="Act II · Memory Optimization" data-title="Serving As-Is Wall → Free VRAM Unlocks Everything" data-time="8:15 – 9:45"
+      data-notes="Now Act 2: Memory Optimization — the bridge from our swapping harness into inference speed. Look at what happens if we serve Qwen3.8-Flash-Next AS IS on our 96 GB card. On vLLM (Sept 22): weights take 76.0 GiB, leaving only 13.8 GiB for KV cache (984k tokens) — enough for just 7 concurrent games and 296 tok/s! On Daniel's Oct 1 SGLang + MTP notebook: weights + drafter take 74.6 GiB, leaving only 11.6 GiB KV (1.01M tokens) — capped at 10 games and 605 tok/s! That makes our #1 systems goal crystal clear: maximize free GPU RAM. Because every freed gigabyte buys TWO wins at once: (1) larger context windows (fewer swaps and re-prefills!), AND (2) stuffing more concurrent lanes! Watch the bottom chart: pruning 1/3 of routed MoE experts (512 → 341/layer, freeing ~20–24 GiB) + NVFP4 4-bit KV cache + exact deduping (kdupe +2.04 GB, khfree +0.57 GiB, 180 Mamba slots) nearly quadrupled KV capacity from 1.01M → 3.80M tokens and scaled live concurrency from 10 → 32 games.">
       <div class="slide-inner">
         <div class="slide-head">
-          <div class="kicker blue"><span class="dot"></span>Act II · Inference Optimization</div>
-          <h2 class="slide-title">296 → 2,150 tokens/sec on one RTX PRO 6000</h2>
-          <p class="slide-sub">191 named speed changes tested (69 shipped). Whole-run generated tokens divided by wall-clock play time from SGLang server logs.</p>
+          <div class="kicker teal"><span class="dot"></span>Act II · Memory Optimization · From Harness to Throughput</div>
+          <h2 class="slide-title">Serving Flash-Next as-is hits a VRAM wall — free RAM unlocks everything</h2>
+          <p class="slide-sub">Out of the box, <code>Qwen3.8-Flash-Next</code> leaves barely 11–14 GiB for KV cache, trapping us at 7–10 games and constant swapping.</p>
+        </div>
+
+        <div class="slide-body">
+          <div class="metric-row">
+            <div class="metric orange">
+              <div class="m-k">As-Is Limit · vLLM (22 Sep)</div>
+              <div class="m-v">76.0 GiB weights</div>
+              <div class="m-s">Only 13.8 GiB KV → 7 games · 296 tok/s</div>
+            </div>
+            <div class="metric blue">
+              <div class="m-k">As-Is Limit · SGLang (3 Oct)</div>
+              <div class="m-v">74.6 GiB wt+draft</div>
+              <div class="m-s">Only 11.6 GiB KV (1.01M) → 10 games · 605 tok/s</div>
+            </div>
+            <div class="metric green">
+              <div class="m-k">After Memory Opts (17 Oct)</div>
+              <div class="m-v">46.2 GiB weights</div>
+              <div class="m-s">24.5 GiB NVFP4 KV (3.80M) → 32 games · 2,150 tok/s</div>
+            </div>
+          </div>
+
+          <div class="chain-bar">
+            <span>More Free VRAM</span><span class="ch-arr">→</span>
+            <span>3.8× Bigger KV Pool (1.01M → 3.80M tok)</span><span class="ch-arr">→</span>
+            <span>140k Windows (Fewer Swaps/Re-Prefills) + 32 Concurrent Lanes</span>
+          </div>
+
+          <div class="grid-2-wide-left" style="flex: 1;">
+            <div class="chart-card">
+              <div class="chart-head">
+                <span class="chart-title">Where the 95 GiB Card Went — Build by Build</span>
+                <div class="chart-legend">
+                  <span><i style="background:var(--c-decode)"></i>Weights</span>
+                  <span><i style="background:var(--c-new)"></i>Draft</span>
+                  <span><i style="background:var(--c-reread)"></i>KV Cache</span>
+                  <span><i style="background:var(--c-yellow)"></i>Mamba</span>
+                  <span><i style="background:#c2c7cc"></i>Buffers</span>
+                </div>
+              </div>
+              <div class="svg-wrap" id="chartMemTall"></div>
+            </div>
+
+            <div class="card teal-top">
+              <div class="card-label">How We Freed ~28 GiB for KV Cache</div>
+              <table class="data-table" style="margin-top: 2px;">
+                <tbody>
+                  <tr><td><strong>Expert cut (512 → 341)</strong><br><span style="color:var(--muted); font-size:11px;">Drop least-used 1/3 experts/layer</span></td><td class="num val-good">−20 GiB <span class="tag lossy">lossy</span></td></tr>
+                  <tr><td><strong>NVFP4 4-bit KV cache</strong><br><span style="color:var(--muted); font-size:11px;">4-bit K/V (draft keeps FP8)</span></td><td class="num val-good">~2× density <span class="tag lossy">lossy</span></td></tr>
+                  <tr><td><strong>Dedupe shared tensors</strong><br><span style="color:var(--muted); font-size:11px;"><code>kdupe</code> draft &amp; main shared copy</span></td><td class="num val-good">+2.04 GB <span class="tag exact">exact</span></td></tr>
+                  <tr><td><strong>Free 16-bit LM head</strong><br><span style="color:var(--muted); font-size:11px;"><code>khfree</code> serve from int8 copy</span></td><td class="num val-good">+0.57 GiB <span class="tag exact">exact</span></td></tr>
+                  <tr><td><strong>180 Mamba slots (212→180)</strong><br><span style="color:var(--muted); font-size:11px;">~55 MB/slot → KV 3.47M→3.80M</span></td><td class="num val-good">+1.8 GiB <span class="tag exact">exact</span></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <!-- SLIDE 9 · MORE LANES = MORE TOKENS/SEC OVER TIME             -->
+    <!-- ============================================================ -->
+    <section class="slide" data-section="Act II → III · Concurrency" data-title="Stuffing More Lanes Drives Tokens/Sec" data-time="9:45 – 11:00"
+      data-notes="Now here is WHY freeing memory to stuff more lanes pays off so dramatically. Top-left: look at one 27.8 ms decode step at 12 games — 57% of the entire step (15.8 ms) is just reading ~20 GB of MoE expert weights from HBM at 92% of the card's 1.54 TB/s bandwidth! Bottom-left: because we are memory-bandwidth bound, adding more games to the same batch amortizes that 20 GB read — scaling from 13 to 32 games (2.5× more lanes) only raised step time from 24.0 to 38.5 ms instead of 59.1 ms linear! Right chart: watch how stuffing more lanes (7 → 10 → 12 → 32 games) propelled whole-run throughput from 296 → 605 → 992 → 1,873 → 2,150 tok/s over time.">
+      <div class="slide-inner">
+        <div class="slide-head">
+          <div class="kicker blue"><span class="dot"></span>Act II → III · Memory Is Throughput</div>
+          <h2 class="slide-title">Stuffing more lanes is nearly free — and drives tokens/sec up 7.3×</h2>
+          <p class="slide-sub">Decode is memory-bandwidth bound (57% reading ~20 GB of experts at 92% HBM bandwidth). Packing 32 games per read multiplies whole-run throughput.</p>
         </div>
 
         <div class="slide-body">
           <div class="grid-2">
-            <figure class="art-frame" style="margin: 0;">
-              <img src="assets/02-inference.webp" alt="Team Turducken removing 30% of experts and wiring 34 lanes">
-            </figure>
+            <div class="col">
+              <div class="chart-card" style="flex: 1;">
+                <div class="chart-head" style="margin-bottom: 4px;">
+                  <span class="chart-title">One Decode Step @ 12g (27.8 ms)</span>
+                  <span class="mono" style="font-size:11px; color:var(--c-decode); font-weight:600;">Experts = 57%</span>
+                </div>
+                <div class="svg-wrap" id="chartStep"></div>
+              </div>
+
+              <div class="chart-card" style="flex: 1;">
+                <div class="chart-head" style="margin-bottom: 4px;">
+                  <span class="chart-title">Step Latency vs. Concurrent Lanes</span>
+                  <div class="chart-legend">
+                    <span><i style="background:var(--c-decode)"></i>Measured</span>
+                    <span><i style="background:var(--muted)"></i>Linear</span>
+                  </div>
+                </div>
+                <div class="svg-wrap" id="chartLanes"></div>
+              </div>
+            </div>
 
             <div class="chart-card">
               <div class="chart-head">
-                <span class="chart-title">Whole-Run Throughput Ladder (tok/s)</span>
+                <span class="chart-title">Whole-Run Throughput Over Time (tok/s)</span>
                 <div class="chart-legend">
                   <span><i style="background:var(--c-decode)"></i>Shipped</span>
                   <span><i style="background:var(--accent)"></i>56.02 Best</span>
-                  <span><i style="background:repeating-linear-gradient(45deg,#8f959a 0 2px,#fff 2px 5px); border:1px solid #8f959a"></i>Faster, scored lower</span>
+                  <span><i style="background:repeating-linear-gradient(45deg,#8f959a 0 2px,#fff 2px 5px); border:1px solid #8f959a"></i>Scored lower</span>
                 </div>
               </div>
               <div class="svg-wrap" id="chartLadder"></div>
@@ -537,15 +549,15 @@
     </section>
 
     <!-- ============================================================ -->
-    <!-- SLIDE 10 · WALL-CLOCK BREAKDOWN + WATERFALLS (INTERACTIVE #5)-->
+    <!-- SLIDE 10 · ACT III: WALL-CLOCK BREAKDOWN + WATERFALLS        -->
     <!-- ============================================================ -->
-    <section class="slide" data-section="Act II · Time Breakdown" data-title="Every Millisecond per 1,000 Tokens" data-time="10:45 – 12:00"
-      data-notes="SGLang's own throughput printout hides prefill stalls and host overhead. So we split every 2–4 hour run's server log into wall-clock milliseconds per 1,000 generated tokens across three buckets: Decode fell 71% (1,138 → 330 ms), Prefill fell 72% (259 → 74 ms), and Overhead fell 76% (255 → 61 ms). Total wall-clock per 1,000 tokens dropped from 1,653 ms to 465 ms. Use the tabs right above the chart if you want to zoom into the step-by-step waterfall for Decode, Prefill, or Overhead.">
+    <section class="slide" data-section="Act III · Inference Optimization" data-title="Every Millisecond per 1,000 Tokens" data-time="11:00 – 12:15"
+      data-notes="Once memory unlocked 32 lanes, Act 3 is pure inference engineering across 191 named speed ideas (69 shipped). Crucially, we measured WHOLE-RUN wall-clock milliseconds per 1,000 generated tokens from SGLang logs — not just single-step decode numbers, which hide prefill and host stalls. Across October, total wall-clock per 1,000 tokens fell 72% (1,653 → 465 ms): Decode −71% (1,138 → 330 ms), Prefill −72% (259 → 74 ms), Overhead −76% (255 → 61 ms). Use the tabs above to inspect the stage-by-stage waterfall for any bucket.">
       <div class="slide-inner">
         <div class="slide-head">
-          <div class="kicker blue"><span class="dot"></span>Act II · Whole-Run Accounting · Interactive</div>
+          <div class="kicker blue"><span class="dot"></span>Act III · Inference Optimization · Interactive</div>
           <h2 class="slide-title">Cutting wall-clock per 1,000 tokens by 72% across all 3 buckets</h2>
-          <p class="slide-sub">Measured from full 2–4 hour SGLang server logs. Switch tabs to inspect the full stacked breakdown or individual stage waterfalls.</p>
+          <p class="slide-sub">Measured from full 2–4 hour SGLang logs (191 named speed changes tested, 69 shipped). Switch tabs to inspect each bucket's waterfall.</p>
         </div>
 
         <div class="slide-body">
@@ -590,112 +602,80 @@
     </section>
 
     <!-- ============================================================ -->
-    <!-- SLIDE 11 · MEMORY IS THROUGHPUT (STEP + LANES + VRAM)        -->
+    <!-- SLIDE 11 · INSIDE THE 69 SHIPPED SPEEDUPS + FINAL 56.02 BOX  -->
     <!-- ============================================================ -->
-    <section class="slide" data-section="Act II · Memory & Concurrency" data-title="Memory Is Throughput" data-time="12:00 – 13:15"
-      data-notes="Why did cutting a third of MoE experts and compressing the KV cache to NVFP4 give such a massive jump? Because MoE decode is brutally memory-bandwidth bound. Left chart: in a 27.8 ms step at 12 games, 57% (15.8 ms) is reading ~20 GB of expert weights at 92% of the RTX PRO 6000's 1.54 TB/s bandwidth! Right chart: once you're already reading those experts from HBM, adding more games to the batch is almost free — going from 13 to 32 games (2.5× concurrency) only raised step time from 24.0 to 38.5 ms instead of 59.1 ms! Bottom strip: every gigabyte we freed from weights (76 → 46.2 GiB) became NVFP4 KV cache (1.01M → 3.80M tokens), which directly unlocked 32 concurrent lanes.">
+    <section class="slide" data-section="Act III · Kernels & 56.02 Box" data-title="Inside the 69 Speedups & Final 56.02 Box" data-time="12:15 – 13:30"
+      data-notes="Here is what went into those 69 shipped speedups — tagged Exact (bit-for-bit identical, ships on microbench) vs Lossy (must win full games). Highlights: (1) Block-scaled int8 dense/head kernels (3× more accurate than FP8) + custom game-tuned MTP drafters lifting accepted tokens 2.69 → 3.25/pass + kdsamp cutting draft sampling 126 → 13 µs; (2) Prefill cache protection: 24 GB RAM write-through (khost44, evictions 9 → 0), pinned side-call checkpoints (kpinbranch, 1,787 → 2,160 tok/s), FA-4 vision encoder; (3) Invisible whole-run overhead: the scheduler loop was SHA-256 hashing ~300 MB of image pixels per request while all 32 lanes stalled (4.2% of the entire run! Moving it off cut stalls 205 → 8.5 ms), plus zero-copy kshm, 34 games over 32 lanes, and a scorecard keep-alive after a 66-min load gave us a 0.00. At the bottom is our earned final 56.02 box.">
       <div class="slide-inner">
         <div class="slide-head">
-          <div class="kicker blue"><span class="dot"></span>Act II · Why Concurrency Scaled</div>
-          <h2 class="slide-title">Memory is throughput: extra games per step are almost free</h2>
-          <p class="slide-sub">Decode reads ~20 GB of expert weights per step at 92% of the card's 1.54 TB/s bandwidth. Freed VRAM becomes KV cache — and KV cache becomes lanes.</p>
-        </div>
-
-        <div class="slide-body">
-          <div class="grid-2" style="flex: 1.3;">
-            <div class="chart-card">
-              <div class="chart-head">
-                <span class="chart-title">One Decode Step @ 12 Games (27.8 ms)</span>
-                <span class="mono" style="font-size:11px; color:var(--c-decode); font-weight:600;">Experts = 57% of step</span>
-              </div>
-              <div class="svg-wrap" id="chartStep"></div>
-            </div>
-
-            <div class="chart-card">
-              <div class="chart-head">
-                <span class="chart-title">Step Latency vs. Concurrent Games</span>
-                <div class="chart-legend">
-                  <span><i style="background:var(--c-decode)"></i>Measured</span>
-                  <span><i style="background:var(--muted)"></i>Linear cost</span>
-                </div>
-              </div>
-              <div class="svg-wrap" id="chartLanes"></div>
-            </div>
-          </div>
-
-          <div class="chart-card" style="flex: 0.72;">
-            <div class="chart-head" style="margin-bottom:4px;">
-              <span class="chart-title">How 95 GiB Shifted: Weights Freed → 3.80M NVFP4 Tokens → 32 Lanes</span>
-              <div class="chart-legend">
-                <span><i style="background:var(--c-decode)"></i>Weights</span>
-                <span><i style="background:var(--c-new)"></i>Draft</span>
-                <span><i style="background:var(--c-reread)"></i>KV Cache</span>
-                <span><i style="background:var(--c-yellow)"></i>Mamba</span>
-                <span><i style="background:#b4bac0"></i>Buffers</span>
-              </div>
-            </div>
-            <div class="svg-wrap" id="chartMem"></div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ============================================================ -->
-    <!-- SLIDE 12 · INSIDE THE 69 SHIPPED SPEEDUPS                    -->
-    <!-- ============================================================ -->
-    <section class="slide" data-section="Act II · Kernel & System Craft" data-title="Inside the 69 Shipped Speedups" data-time="13:15 – 14:15"
-      data-notes="Here is a quick systems map of the highest-leverage wins among the 69 shipped optimizations — tagged Exact vs Lossy. Notice two highlights: first, on speculative decoding, custom MTP drafters trained on our own games + per-game verify depth + 4 draft steps lifted accepted tokens from 2.69 to 3.25 per pass, while kdsamp cut draft sampling from 126 to 13 microseconds. Second, look at bottom-right (Overhead): the single biggest overhead win was invisible in per-step GPU profiles — the scheduler loop was SHA-256 hashing ~300 MB of image pixels per request while all 32 GPU lanes sat idle (4.2% of the entire run!). Moving hashing off the scheduler cut stalls from 205 ms to 8.5 ms. And a dumb safety net: scorecard keep-alive saved us after a 66-minute load gave us a 0.00.">
-      <div class="slide-inner">
-        <div class="slide-head">
-          <div class="kicker blue"><span class="dot"></span>Act II · Systems Highlights</div>
-          <h2 class="slide-title">Inside the 69 shipped speedups: memory, kernels &amp; invisible stalls</h2>
-          <p class="slide-sub">Exact changes shipped on microbenchmarks; lossy changes had to pass full-game runs. Whole-run timelines caught bugs per-step profiles hid.</p>
+          <div class="kicker blue"><span class="dot"></span>Act III · Kernel Craft &amp; Final Configuration</div>
+          <h2 class="slide-title">Inside the 69 shipped speedups — and the final 56.02 box</h2>
+          <p class="slide-sub">Exact changes shipped on microbenchmarks; lossy changes had to pass full games. Whole-run timelines caught stalls per-step profiles hid.</p>
         </div>
 
         <div class="slide-body">
           <div class="grid-4">
             <div class="card blue-top">
-              <div class="card-label">1 · Memory &amp; Capacity</div>
-              <h3>Unlocking 32 Concurrent Lanes</h3>
-              <ul class="clean-list blue" style="margin-top:6px;">
-                <li><strong>Expert pruning</strong> <code>512 → 341/layer</code>: weights 66 → 46.2 GiB <span class="tag lossy">lossy</span></li>
-                <li><strong>NVFP4 4-bit KV cache</strong>: 1.01M → 3.80M tokens <span class="tag lossy">lossy</span></li>
-                <li><strong>Dedupe shared tensors</strong> (<code>kdupe</code>): +2.04 GB <span class="tag exact">exact</span></li>
-                <li><strong>Free fp16 head</strong> (<code>khfree</code>) + <strong>180 Mamba slots</strong> <span class="tag exact">exact</span></li>
+              <div class="card-label">1 · Decode Kernels &amp; Routing</div>
+              <h3>35.1 ms/Step · 2,131 Launches</h3>
+              <ul class="clean-list blue" style="margin-top:5px;">
+                <li><strong>Block-scaled int8 dense/head</strong> (<code>kw8</code>, <code>kw8a8</code>): 3× more accurate than FP8, sized row kernels <span class="tag lossy">lossy</span></li>
+                <li><strong>Fused glue &amp; routing</strong> (<code>kroute</code> 22→7 µs, <code>kbafuse</code>): 2,575 → 2,131 launches/step <span class="tag exact">exact</span></li>
+                <li><strong>Batch-aware 3-expert routing</strong> (was 4): +5% speed <span class="tag lossy">lossy</span></li>
               </ul>
             </div>
 
             <div class="card teal-top">
-              <div class="card-label">2 · Decode Kernels &amp; Spec Decode</div>
-              <h3>3.25 Tokens/Pass · 2,131 Launches</h3>
-              <ul class="clean-list" style="margin-top:6px;">
-                <li><strong>Block-scaled int8 dense/head</strong> (<code>kw8</code>, <code>kw8a8</code>): 3× more accurate than FP8; sized row kernels <span class="tag lossy">lossy</span></li>
-                <li><strong>Custom MTP drafters + 4 steps + kvd</strong>: 2.69 → 3.25 tok/pass; <code>kdsamp</code> 126 → 13 µs <span class="tag exact">exact</span></li>
-                <li><strong>Fused glue &amp; routing</strong> (<code>kroute</code>, <code>kbafuse</code>): 2,575 → 2,131 kernels/step <span class="tag exact">exact</span></li>
-                <li><strong>Batch-aware 3-expert routing</strong>: +5% speed <span class="tag lossy">lossy</span></li>
+              <div class="card-label">2 · Speculative Decoding (MTP)</div>
+              <h3>2.69 → 3.25 Accepted Tokens/Pass</h3>
+              <ul class="clean-list" style="margin-top:5px;">
+                <li><strong>Game-tuned int8 MTP drafters:</strong> 2.69 → 3.05 tok/pass <span class="tag exact">exact</span></li>
+                <li><strong>Per-game verify depth + 4 draft steps</strong> (<code>kvd</code>): 3.05 → 3.25 tok/pass <span class="tag lossy">lossy</span></li>
+                <li><strong>Fast draft sampling</strong> (<code>kdsamp</code>): 126 → 13 µs/step; <code>kdext</code> +5.2% <span class="tag exact">exact</span></li>
               </ul>
             </div>
 
             <div class="card orange-top">
               <div class="card-label">3 · Prefill &amp; Cache Preservation</div>
-              <h3>Stopping Wasted Re-Reads</h3>
-              <ul class="clean-list orange" style="margin-top:6px;">
+              <h3>Eliminating Wasted Re-Reads</h3>
+              <ul class="clean-list orange" style="margin-top:5px;">
                 <li><strong>24 GB RAM write-through</strong> (<code>khost44</code>): evictions 9 → 0, +7.5% tok/s <span class="tag exact">exact</span></li>
                 <li><strong>Pin side-call checkpoints</strong> (<code>kpinbranch</code>): 1,787 → 2,160 tok/s <span class="tag exact">exact</span></li>
-                <li><strong>Vision encoder FA-4</strong> (<code>fa4</code>): 366 → 87 µs/layer; <code>kvlmhost</code> image embeddings in RAM <span class="tag exact">exact</span></li>
-                <li><strong>Chunked conv OOM fix</strong> (<code>kpleconv</code>): 800 → 281 MB <span class="tag exact">exact</span></li>
+                <li><strong>FA-4 vision</strong> (366→87 µs), <code>kvlmhost</code> RAM embed cache, <code>kpleconv</code> OOM fix (800→281 MB) <span class="tag exact">exact</span></li>
               </ul>
             </div>
 
             <div class="card violet-top">
               <div class="card-label">4 · Invisible Whole-Run Overhead</div>
               <h3>4.2% of Run Lost to SHA-256</h3>
-              <ul class="clean-list violet" style="margin-top:6px;">
+              <ul class="clean-list violet" style="margin-top:5px;">
                 <li><strong>Image hash off scheduler:</strong> hashing ~300 MB/req stalled all lanes — <strong>205 → 8.5 ms</strong> <span class="tag exact">exact</span></li>
-                <li><strong>Zero-copy image handoff</strong> (<code>kshm</code>): 59 → 2.5 ms <span class="tag exact">exact</span></li>
-                <li><strong>Offline DNS bypass</strong> (<code>kdnsfix</code>): torch init 12.85s → 0s <span class="tag exact">exact</span></li>
-                <li><strong>Scorecard keep-alive:</strong> fixed 15-min idle timeout that caused a <strong>0.00</strong> on 22 Oct <span class="tag harness">harness</span></li>
+                <li><strong>Zero-copy handoff</strong> (<code>kshm</code> 59→2.5 ms) + <strong>DNS fix</strong> (<code>kdnsfix</code> 12.8s→0) <span class="tag exact">exact</span></li>
+                <li><strong>34 admitted / 32 lanes</strong> (+4.7 board) + <strong>scorecard keep-alive</strong> (fixed 0.00 load timeout) <span class="tag harness">harness</span></li>
               </ul>
+            </div>
+          </div>
+
+          <div class="metric-row four">
+            <div class="metric green">
+              <div class="m-k">Final 56.02 Concurrency</div>
+              <div class="m-v">34 / 32 lanes</div>
+              <div class="m-s">2 extra games hide Python time</div>
+            </div>
+            <div class="metric blue">
+              <div class="m-k">Final VRAM Split</div>
+              <div class="m-v">46.2G / 24.5G</div>
+              <div class="m-s">Weights / NVFP4 KV (3.80M tok)</div>
+            </div>
+            <div class="metric teal">
+              <div class="m-k">Final Decode Step</div>
+              <div class="m-v">35.1 ms · 3.25×</div>
+              <div class="m-s">~20 GB experts read per step</div>
+            </div>
+            <div class="metric violet">
+              <div class="m-k">Whole-Run Speed</div>
+              <div class="m-v">2,150 tok/s</div>
+              <div class="m-s">9 h 13 m across 110 games</div>
             </div>
           </div>
         </div>
@@ -703,40 +683,40 @@
     </section>
 
     <!-- ============================================================ -->
-    <!-- SLIDE 13 · ACT III: EIGHT RL ATTEMPTS & THINKING LENGTH      -->
+    <!-- SLIDE 12 · ACT IV: EIGHT RL ATTEMPTS & THINKING LENGTH       -->
     <!-- ============================================================ -->
-    <section class="slide" data-section="Act III · RL Post-Mortem" data-title="8 RL Attempts — None Beat Base" data-time="14:15 – 15:30"
-      data-notes="Act 3: Reinforcement Learning. We spent real money and weekends on eight fine-tuning & RL campaigns: burst LoRAs, overnight tree rollouts ($333), Evolution Strategies, merging Keith's RL LoRAs onto our int8 stack (where int8 quantization wiped out 78% of the adapter delta!), RL5, GRPO, 3-bit distillation correctors, and an overnight 8× B300 2-bit distillation run. None beat the base model on Kaggle. Why? Look at the scatter plot on the right: every single training run moved HOW LONG the model thought before it improved HOW WELL it thought. Shorter thinking (RL5: −47.3%) dropped 22 points. Longer thinking (3-bit + corrector: +45% to +51%) ALSO dropped ~9 points because the game is on a 9-hour clock! Even 1st place saw this trade and only switched to their RL checkpoint for the final 3 hours.">
+    <section class="slide" data-section="Act IV · RL Post-Mortem" data-title="8 RL Attempts — None Beat Base" data-time="13:30 – 14:45"
+      data-notes="Act 4 begins with RL. We spent real money and weekends on eight training campaigns: burst LoRAs, overnight tree rollouts ($333), Evolution Strategies, merging Keith's RL LoRAs onto our int8 stack (where int8 retained only 22% of the adapter delta!), RL5, GRPO, 3-bit distillation correctors, and an overnight 8× B300 2-bit distillation run. None beat the base model on Kaggle. Look at the scatter plot on the right: every training run shifted HOW LONG the model thought before improving HOW WELL — and BOTH tails lost! Shorter thinking (RL5 −47.3%) lost 22 points; longer thinking (3-bit + corrector +45–51%) lost ~9 points by burning the 9-hour clock. Treat thinking length as a vital sign.">
       <div class="slide-inner">
         <div class="slide-head">
-          <div class="kicker violet"><span class="dot"></span>Act III · RL &amp; Fine-Tuning Post-Mortem</div>
+          <div class="kicker violet"><span class="dot"></span>Act IV · RL &amp; Fine-Tuning Post-Mortem</div>
           <h2 class="slide-title">Eight RL attempts, zero Kaggle wins — thinking length is a vital sign</h2>
           <p class="slide-sub">Every training run shifted <em>how long</em> the model thought before improving <em>how well</em> — and moving either direction hurt score.</p>
         </div>
 
         <div class="slide-body">
-          <div class="grid-2-wide-left">
-            <div class="col">
-              <div class="art-frame" style="height: 205px;">
-                <img src="assets/03-rl.webp" alt="Reinforcement learning classroom with synthetic games">
-              </div>
-              <div class="card" style="flex: 1; padding: 10px 14px;">
-                <div class="card-label">Summary of Training Campaigns</div>
+          <div class="grid-2">
+            <div class="card" style="justify-content: space-between;">
+              <div>
+                <div class="card-label">All Eight Training Campaigns</div>
                 <table class="data-table">
                   <thead>
-                    <tr><th>Attempt</th><th>Method</th><th class="num">Outcome</th></tr>
+                    <tr><th>Attempt</th><th>Method</th><th class="num">Measured Outcome</th></tr>
                   </thead>
                   <tbody>
-                    <tr><td><strong>RL v1 Burst</strong></td><td>LoRA on brilliant moments</td><td class="num val-bad">held-out 16.8 → 14.6</td></tr>
+                    <tr><td><strong>RL v1 Burst</strong></td><td>LoRA on brilliant turns</td><td class="num val-bad">held-out 16.8 → 14.6</td></tr>
                     <tr><td><strong>RL v3 Tree</strong></td><td>Branch rollouts (~$333)</td><td class="num">59.98 = base tie</td></tr>
                     <tr><td><strong>Evol. Strategies</strong></td><td>LoRA-shaped weight nudges</td><td class="num">25.8 vs 24.9 (noise)</td></tr>
                     <tr><td><strong>Merged LoRAs</strong></td><td>RL adapters on int8 stack</td><td class="num val-bad">52.82 → 51.1 / 44.7*</td></tr>
-                    <tr><td><strong>RL5 / GRPO</strong></td><td>Multi-wave &amp; log-harness</td><td class="num val-bad">−22.0 / −3.6 board</td></tr>
-                    <tr><td><strong>Correctors</strong></td><td>3-bit &amp; 2-bit B300 distill</td><td class="num val-bad">−8.8 / 0 weights moved</td></tr>
+                    <tr><td><strong>RL5 (3 waves)</strong></td><td>Multi-wave on-policy RL</td><td class="num val-bad">51.5 → 29.5 (−22 pts)</td></tr>
+                    <tr><td><strong>GRPO</strong></td><td>Trained on log harness</td><td class="num val-bad">61.85 → 58.24 board</td></tr>
+                    <tr><td><strong>3-bit Correctors</strong></td><td>Distill LoRA vs full model</td><td class="num val-bad">KL −23%, board −9</td></tr>
+                    <tr><td><strong>2-bit B300 Distill</strong></td><td>Overnight on 8× B300s</td><td class="num val-bad">0 checked weights moved</td></tr>
+                    <tr><td><strong>Think-less SFT</strong></td><td>Public shorter-CoT tunes</td><td class="num val-bad">33.5 / 40.3 vs 64.2</td></tr>
                   </tbody>
                 </table>
-                <p style="font-size:11px; margin-top:4px; color:var(--muted);" class="mono">*int8 layers retained only 22% of the merged LoRA adapter's weight delta.</p>
               </div>
+              <p class="mono" style="font-size:11px; color:var(--muted); margin-top:8px;">*int8 dense layers kept only 22% of a merged LoRA adapter's weight change. Even 1st place only switched to their RL checkpoint for the final 3 hours.</p>
             </div>
 
             <div class="col">
@@ -748,7 +728,7 @@
                 <div class="svg-wrap" id="chartThink"></div>
               </div>
               <div class="callout orange">
-                <strong>Both tails lose:</strong> Shorter thinking loses reasoning (<code>RL5 −47% → −22 pts</code>); longer thinking burns the 9-hour clock (<code>+45% → −8.8 pts</code>). Treat &gt;10% thinking-length shift as a red alert.
+                <strong>Both tails lose:</strong> Shorter thinking drops reasoning (<code>RL5 −47% → −22 pts</code>); longer thinking burns the 9-hour clock (<code>+45% → −8.8 pts</code>). If a change moves tokens/move by &gt;10%, assume harm.
               </div>
             </div>
           </div>
@@ -757,43 +737,42 @@
     </section>
 
     <!-- ============================================================ -->
-    <!-- SLIDE 14 · ACT IV: THE 56.02 PLATEAU (INTERACTIVE #6)        -->
+    <!-- SLIDE 13 · FULL-WIDTH 37-SUBMISSION KAGGLE STAIRCASE         -->
     <!-- ============================================================ -->
-    <section class="slide" data-section="Act IV · The Plateau" data-title="When Speed Stopped Helping" data-time="15:30 – 16:45"
-      data-notes="Act 4 — the climax of our whole story. Here are all 37 Kaggle public submissions from Sept 21 to Nov 2. Look at the three clear chapters: Phase 1 (Sept 21 – Oct 12) was the Speed Era: 7.36 → 41.97 via SGLang, expert pruning, int8, and 32 lanes. Phase 2 (Oct 15 – 18) was the Harness Era: 41.97 → 52.82 via notes memory, exact acceptance restored, 140k window, and T = 0.5. Then one last speed push hit 56.02 on Oct 23 (the day after a 66-min model load gave us a heart-stopping 0.00!). And then look at the last 10 days: NINE submissions, up to 2,441 tok/s — and EVERY SINGLE ONE scored lower. Hover any point to inspect the exact submission.">
+    <section class="slide" data-section="Act IV · The Plateau" data-title="Where Speed Stopped Helping (37 Submissions)" data-time="14:45 – 16:00"
+      data-notes="Here is the entire 37-submission arc on Kaggle from Sept 21 to Nov 2. Three distinct eras: (1) Speed Era (7.36 → 41.97): SGLang, expert pruning, int8, 32 lanes; (2) Harness Era (41.97 → 52.82): notes memory, exact acceptance restored, 140k window, T = 0.5; (3) Peak & Plateau: one final speed push hit 56.02 on Oct 23 (right after a painful 0.00 on Oct 22 when a 66-minute load closed the scorecard!). And then look at the last 10 days: NINE submissions — pushing throughput up to 2,441 tok/s — and EVERY SINGLE ONE scored lower.">
       <div class="slide-inner">
         <div class="slide-head">
           <div class="kicker orange"><span class="dot"></span>Act IV · The 37-Submission Story · Interactive</div>
           <h2 class="slide-title">Where speed stopped helping: 9 straight drops after 56.02</h2>
-          <p class="slide-sub">Every public Kaggle submission from 21 Sep to 2 Nov. Hover any dot for date, score, and change. Hollow dots did not beat the best.</p>
+          <p class="slide-sub">Every public Kaggle submission from 21 Sep to 2 Nov. Hover any dot for date, score, and change. Hollow rings did not beat our best.</p>
         </div>
 
         <div class="slide-body">
-          <div class="grid-2-wide-right">
-            <div class="col">
-              <figure class="art-frame" style="flex: 1; margin: 0;">
-                <img src="assets/04-plateau.webp" alt="The Turducken hitting the 56.02 score plateau">
-              </figure>
-              <div class="card muted" style="padding: 10px 14px;">
-                <div class="card-label">Three Eras of the Climb</div>
-                <ul class="clean-list" style="gap: 5px;">
-                  <li><strong>Speed Era (7.36 → 41.97):</strong> SGLang, pruning, int8, 32 lanes.</li>
-                  <li><strong>Harness Era (41.97 → 52.82):</strong> Notes, exact sampling, 140k, T=0.5.</li>
-                  <li><strong>Peak &amp; Plateau (56.02 → 45–53):</strong> 9 faster builds, all lower.</li>
-                </ul>
+          <div class="chart-card" style="flex: 1;">
+            <div class="chart-head">
+              <span class="chart-title">Public Leaderboard Staircase (37 Submissions · 21 Sep – 2 Nov)</span>
+              <div class="chart-legend">
+                <span><i class="dot" style="background:var(--c-decode)"></i>New Best</span>
+                <span><i class="dot" style="background:var(--accent)"></i>56.02 Peak (23 Oct)</span>
+                <span><i class="ring" style="border-color:var(--c-new)"></i>Below Best</span>
               </div>
             </div>
+            <div class="svg-wrap" id="chartKaggle"></div>
+          </div>
 
-            <div class="chart-card">
-              <div class="chart-head">
-                <span class="chart-title">Public Leaderboard Staircase (37 Submissions)</span>
-                <div class="chart-legend">
-                  <span><i class="dot" style="background:var(--c-decode)"></i>New Best</span>
-                  <span><i class="dot" style="background:var(--accent)"></i>56.02 Peak</span>
-                  <span><i class="ring" style="border-color:var(--c-new)"></i>Below Best</span>
-                </div>
-              </div>
-              <div class="svg-wrap" id="chartKaggle"></div>
+          <div class="grid-3" style="flex: 0 0 auto;">
+            <div class="card muted" style="padding: 9px 13px;">
+              <div class="card-label" style="color:var(--c-decode);">Phase 1 · Speed Era (7.36 → 41.97)</div>
+              <p>SGLang, expert pruning, int8 weights, NVFP4 KV, 32 lanes.</p>
+            </div>
+            <div class="card muted" style="padding: 9px 13px;">
+              <div class="card-label" style="color:var(--accent);">Phase 2 · Harness Era (41.97 → 52.82)</div>
+              <p>Notes memory, exact acceptance, 140k window, T=0.5 → Peak <strong>56.02</strong>.</p>
+            </div>
+            <div class="card muted" style="padding: 9px 13px;">
+              <div class="card-label" style="color:var(--c-new);">Phase 3 · Plateau (9 Drops in 10 Days)</div>
+              <p>Up to <code>2,441 tok/s</code> — splice, vocab trim, 3-bit — every one scored lower.</p>
             </div>
           </div>
         </div>
@@ -801,37 +780,37 @@
     </section>
 
     <!-- ============================================================ -->
-    <!-- SLIDE 15 · THE BIGGEST LESSON: TOKEN QUALITY                 -->
+    <!-- SLIDE 14 · THE BIGGEST LESSON: TOKEN QUALITY                 -->
     <!-- ============================================================ -->
-    <section class="slide" data-section="Act IV · Token Quality" data-title="Stuffing After the Bird Was Full" data-time="16:45 – 17:45"
-      data-notes="In turducken terms: we kept stuffing after the bird was full. For three weeks, more tokens meant more score, which conditioned us to treat every token as equal. Between 52.82 and 56.02 that flipped — and our board couldn't see it because each lossy hack cost less than 1.9 SD locally, then compounded over 110 games × 9 hours on Kaggle. When we inspected the logs afterward, the smoking guns were sitting right there: 3-bit thought 35% less per move and ended 2–5× more turns with no tool call; vocab trim deleted tokens the model wanted in 1 out of 5 replies (mostly custom names the model coined for game objects!). Next time: measure KL + behavioral vital signs directly, ablate backward once throughput saturates, and don't miss radical regimes like 1st & 6th place running all 110 games concurrently at half our speed.">
+    <section class="slide" data-section="Act IV · Token Quality" data-title="When Token Quality Started to Matter" data-time="16:00 – 17:15"
+      data-notes="This is the single biggest lesson of the competition: for three weeks, more tokens meant more score, conditioning us to treat every token as equal. Between 52.82 and 56.02 that flipped — and our board couldn't see it because each lossy hack cost less than 1.9 SD locally, then compounded over 110 games × 9 hours on Kaggle. Post-mortem log forensics revealed the smoking guns: 3-bit thought 35% less per move and ended 2–5× more turns with no tool call; vocab trim cut a token the model wanted in 1 of every 5 replies (coined names for novel objects); KV splice lost 3/3 on Kaggle. Next time: gate lossy tricks on direct KL + behavioral telemetry, ablate backward once throughput saturates, and explore radical concurrency regimes like 1st & 6th place running all 110 games at once.">
       <div class="slide-inner">
         <div class="slide-head">
           <div class="kicker orange"><span class="dot"></span>Act IV · The Biggest Lesson</div>
-          <h2 class="slide-title">We kept stuffing after the bird was full</h2>
-          <p class="slide-sub">Once the engine is fast, token quality beats raw token count. Every post-56.02 speedup traded quiet intelligence damage for tokens we didn't need.</p>
+          <h2 class="slide-title">Once the engine is fast, token quality beats raw token count</h2>
+          <p class="slide-sub">Every post-56.02 build traded quiet intelligence damage for extra tokens we no longer needed.</p>
         </div>
 
         <div class="slide-body">
           <div class="grid-2">
             <div class="card orange-top">
-              <div class="card-label">Post-Mortem · What Broke Silently</div>
-              <h3>Small local losses compounded over 110 games × 9 h</h3>
+              <div class="card-label">Log Forensics · What Broke Silently</div>
+              <h3>Sub-noise local losses compounded over 110 games × 9 h</h3>
               <ul class="clean-list orange" style="margin-top: 8px;">
                 <li><strong>3-bit experts + 8-bit Mamba:</strong> +5% tok/s and +8.2 GB freed, but thought <strong>35% less per move</strong> and ended <strong>2–5× more turns without a tool call</strong>.</li>
-                <li><strong>Vocab trim (35,840 tokens):</strong> lost 3/3 on Kaggle (<code>53.70 → 49.88</code>). In <strong>1 of every 5 replies</strong>, the model wanted a pruned token — mostly names it coined for novel game objects.</li>
+                <li><strong>Vocab trim (35,840 tokens):</strong> lost 3/3 on Kaggle (<code>53.70 → 49.88</code>). In <strong>1 of every 5 replies</strong>, the model wanted a pruned token — mostly custom names it coined for game objects.</li>
                 <li><strong>KV Splice:</strong> looked flat/up locally (<code>+2.6</code>), lost 3/3 on Kaggle (<code>56.02 → 47.33</code>).</li>
-                <li><strong>2-bit vs 3-bit bet:</strong> spent an overnight 8× B300 run chasing 2-bit distillation (0 weights moved) instead of fixing the smaller 3-bit gap earlier.</li>
+                <li><strong>2-bit vs 3-bit bet:</strong> chased 2-bit distillation overnight on 8× B300s (0 weights moved) instead of fixing the smaller 3-bit gap earlier.</li>
               </ul>
             </div>
 
             <div class="col">
               <div class="card accent-top" style="flex: 1;">
                 <div class="card-label">What We Would Do Differently</div>
-                <h3>A 3-Part Quality Gate for Lossy Optimizations</h3>
+                <h3>A 3-Part Quality Gate for Lossy Changes</h3>
                 <ul class="clean-list" style="margin-top: 8px;">
-                  <li><strong>1. Measure quality per token directly:</strong> KL vs. full model on recorded traces + behavioral telemetry (tokens/move, tool-call drop rate, mid-thought cutoffs). Costs pennies; catches what a 2-run board hides.</li>
-                  <li><strong>2. Ablate backward when the curve flattens:</strong> Once 4× clock only buys 58 → 64, peel lossy approximations <em>off</em> to trade excess speed back into precision.</li>
+                  <li><strong>1. Measure quality per token directly:</strong> KL vs. full model on recorded replies + behavioral checks (tokens/move, dropped tool calls, mid-thought cutoffs). Costs pennies; catches what a 2-run board hides.</li>
+                  <li><strong>2. Ablate backward when the curve flattens:</strong> Once 4× clock only moves 58 → 64, peel lossy approximations <em>off</em> to trade surplus speed back for precision.</li>
                   <li><strong>3. Escape local concurrency optima:</strong> Nearby runs past 32 lanes scored worse, so we never tried the radical <strong>110-lane regime</strong> — 1st &amp; 6th ran all 110 games at once with compressed embeddings + host-RAM histories.</li>
                 </ul>
               </div>
@@ -845,15 +824,15 @@
     </section>
 
     <!-- ============================================================ -->
-    <!-- SLIDE 16 · BEYOND THE COMPETITION: 479-WORLD FACTORY         -->
+    <!-- SLIDE 15 · BEYOND THE COMP: 479 AI-BUILT WORLDS              -->
     <!-- ============================================================ -->
-    <section class="slide" data-section="Beyond the Comp" data-title="479 AI-Built Worlds · arc3.sonpham.net" data-time="17:45 – 18:30"
-      data-notes="Remember the evaluation gap from Slide 8 — our local board disagreed with Kaggle 9 out of 12 times because 25 public games aren't enough to evaluate general interactive intelligence. That led directly to our public side project: arc3.sonpham.net, a browser console and synthetic world factory with 479 AI-built ARC-AGI-3 worlds (167 passed blind human playtesting). Every game runs the real Python arcengine right in your browser via Pyodide WASM — zero backend, plus randomized palette/motif modes so agents can't memorize 'blue = wall'. Alongside Mark Barney's arc3-synthetic-games holdout repo, this is how we close the evaluation gap for ARC-AGI-3 and beyond.">
+    <section class="slide" data-section="Beyond the Comp" data-title="479 AI-Built Worlds · arc3.sonpham.net" data-time="17:15 – 18:15"
+      data-notes="Closing the evaluation gap is why we built arc3.sonpham.net — an open browser console and synthetic world factory with 479 AI-built ARC-AGI-3 worlds (167 passed blind human playtesting). Every world runs the real Python arcengine right inside your browser via Pyodide WASM — zero server required — with anti-shortcut tile and randomized palette shims so agents can't overfit color conventions. Combined with Mark Barney's arc3-synthetic-games holdout repo, this gives the open community real unseen worlds to test general interactive reasoning.">
       <div class="slide-inner">
         <div class="slide-head">
           <div class="kicker teal"><span class="dot"></span>Closing the Evaluation Gap · Open Infrastructure</div>
           <h2 class="slide-title">479 AI-built reasoning worlds playable live in your browser</h2>
-          <p class="slide-sub">To test true rule-discovery without memorizing 25 public games, we built an open browser catalog &amp; synthetic world factory at <code>arc3.sonpham.net</code>.</p>
+          <p class="slide-sub">25 public games aren't enough to evaluate general rule discovery — so we built a synthetic world factory at <code>arc3.sonpham.net</code>.</p>
         </div>
 
         <div class="slide-body">
@@ -865,7 +844,7 @@
           <div class="grid-3" style="flex: 0 0 auto;">
             <div class="card muted" style="padding: 11px 14px;">
               <div class="card-label" style="color:var(--c-reread);">Real Python in Browser</div>
-              <p>Runs actual <code>ARCBaseGame</code> / <code>arcengine</code> via <strong>Pyodide WASM</strong> in a Web Worker — zero server, instant play, undo &amp; level jump.</p>
+              <p>Runs actual <code>ARCBaseGame</code> / <code>arcengine</code> via <strong>Pyodide WASM</strong> in a Web Worker — zero backend, instant play, undo &amp; level jump.</p>
             </div>
             <div class="card muted" style="padding: 11px 14px;">
               <div class="card-label" style="color:var(--c-decode);">Anti-Shortcut Tile Shims</div>
@@ -874,7 +853,7 @@
             <div class="card muted" style="padding: 11px 14px; justify-content: space-between;">
               <div>
                 <div class="card-label" style="color:var(--accent);">Try Live &amp; Community Holdouts</div>
-                <p>Play worlds live or inspect authored holdouts in <code>82deutschmark/arc3-synthetic-games</code>.</p>
+                <p>Play worlds live or test authored holdouts in <code>82deutschmark/arc3-synthetic-games</code>.</p>
               </div>
               <div style="margin-top:8px;">
                 <a class="link-btn primary" href="https://arc3.sonpham.net/games" target="_blank" rel="noopener">Open arc3.sonpham.net ↗</a>
@@ -886,33 +865,33 @@
     </section>
 
     <!-- ============================================================ -->
-    <!-- SLIDE 17 · SIX GENERALIZABLE LESSONS                         -->
+    <!-- SLIDE 16 · SIX ENGINEERING LESSONS                           -->
     <!-- ============================================================ -->
-    <section class="slide" data-section="Takeaways" data-title="6 Lessons That Generalize" data-time="18:30 – 19:30"
-      data-notes="If you take one slide away from this talk — whether you're building coding agents, test-time compute pipelines, or single-node LLM serving — here are the six engineering laws we paid 1,950 GPU runs to learn. Read down them briskly and pause for questions on the next slide.">
+    <section class="slide" data-section="Takeaways" data-title="6 Lessons That Generalize" data-time="18:15 – 19:15"
+      data-notes="Here are the six engineering laws we paid ~1,950 GPU runs to learn — applicable to any agentic serving or test-time compute system.">
       <div class="slide-inner">
         <div class="slide-head">
           <div class="kicker"><span class="dot"></span>Synthesis · Playbook for Agent &amp; Inference Systems</div>
-          <h2 class="slide-title">Six lessons that generalize beyond ARC-AGI-3</h2>
+          <h2 class="slide-title">Six engineering lessons that generalize beyond ARC-AGI-3</h2>
           <p class="slide-sub">Distilled from ~1,950 logged GCP runs, 191 speed ideas, 8 RL campaigns, and 37 Kaggle submissions.</p>
         </div>
 
         <div class="slide-body">
           <div class="grid-6">
             <div class="takeaway-card">
-              <div class="takeaway-num">01 · HARDWARE</div>
-              <h3>Memory is throughput</h3>
-              <p>On memory-bound MoE decode (~20 GB/step at 92% HBM bandwidth), every freed gigabyte becomes KV cache and nearly free concurrent lanes.</p>
+              <div class="takeaway-num">01 · MEMORY</div>
+              <h3>Free RAM is throughput</h3>
+              <p>On memory-bound MoE decode (~20 GB/step at 92% HBM BW), every freed gigabyte buys larger context windows and nearly free concurrent lanes.</p>
             </div>
             <div class="takeaway-card">
               <div class="takeaway-num">02 · PROFILING</div>
               <h3>Measure the whole run, not a step</h3>
-              <p>Per-step profiles missed SHA-256 image hashing on the scheduler loop (4.2% of runtime) and prefill stalls (23% of the clock).</p>
+              <p>Per-step GPU profiles hid SHA-256 image hashing on the scheduler loop (4.2% of runtime) and prefill stalls (23% of the clock).</p>
             </div>
             <div class="takeaway-card">
               <div class="takeaway-num">03 · DISCIPLINE</div>
               <h3>Exact vs. Lossy is sacred</h3>
-              <p>Ship exact wins on microbenchmarks; gate every lossy trick on KL divergence + behavioral telemetry, not noisy end-to-end scores alone.</p>
+              <p>Ship exact wins on microbenchmarks; gate every lossy trick (splicing, 3-bit, vocab trim) on KL + behavioral telemetry, not noisy scores alone.</p>
             </div>
             <div class="takeaway-card">
               <div class="takeaway-num">04 · CONTRACTS</div>
@@ -925,8 +904,8 @@
               <p>Board SD was 1.9 pts; Kaggle same-package swing was ±3.4 pts. 9 of 12 local "wins" lost on hidden evaluation.</p>
             </div>
             <div class="takeaway-card">
-              <div class="takeaway-num">06 · ARCHITECTURE</div>
-              <h3>Watch for regime flips &amp; dumb safety nets</h3>
+              <div class="takeaway-num">06 · REGIMES</div>
+              <h3>Watch for regime flips &amp; safety nets</h3>
               <p>Optimizing 32 lanes hid the 110-lane regime — and a 10-line scorecard keep-alive prevented a catastrophic 0.00 load timeout.</p>
             </div>
           </div>
@@ -935,22 +914,38 @@
     </section>
 
     <!-- ============================================================ -->
-    <!-- SLIDE 18 · THANK YOU & LINKS                                 -->
+    <!-- SLIDE 17 · CLEAN CLOSING SLIDE                               -->
     <!-- ============================================================ -->
-    <section class="slide" data-section="Closing" data-title="Thank You · Team Turducken" data-time="19:30 – 20:00"
-      data-notes="Huge thank you to ARC Prize & Kaggle for the generous free RTX compute, to Tufa Labs and Daniel Franzen for open-sourcing the foundation we built on, and to my teammates on Team Turducken — Keith Tyser, Mark Barney, Slow∞Loop, Ronen Dunlea, and everyone in the crew. Everything is linked here: the full Kaggle write-up, Keith's deep inference post, our playable 479-world site, and the video. Happy to take questions!">
+    <section class="slide" data-section="Closing" data-title="Thank You · Team Turducken" data-time="19:15 – 20:00"
+      data-notes="Thank you to ARC Prize & Kaggle for the generous free RTX compute, to Tufa Labs and Daniel Franzen for sharing the foundation we built on, and to my teammates on Team Turducken. All write-ups, Keith's inference deep-dive, and the playable 479-world catalog are linked right here. Happy to take questions!">
       <div class="slide-inner">
         <div class="closing-layout">
-          <div class="badge-row" style="justify-content:center;">
-            <span class="pill gold">Team Turducken · Gold Medal (11th / 4,923 · 5th at Close)</span>
+          <span class="pill gold">ARC Prize 2026 (ARC-AGI-3) · Team Turducken</span>
+          <h2 class="slide-title" style="font-size: clamp(32px, 3.6vw, 52px);">Thank you — Questions?</h2>
+
+          <div class="closing-stats">
+            <div class="closing-stat">
+              <b>56.02</b>
+              <span>Peak Public LB (5th at close)</span>
+            </div>
+            <div class="closing-stat">
+              <b>11th / 4,923</b>
+              <span>Final Gold Medal Standing</span>
+            </div>
+            <div class="closing-stat">
+              <b>2,150 tok/s</b>
+              <span>7.3× vs vLLM · 32 lanes</span>
+            </div>
+            <div class="closing-stat">
+              <b>~1,950</b>
+              <span>Logged GCP Evaluation Runs</span>
+            </div>
           </div>
-          <h2 class="slide-title" style="font-size: clamp(28px, 3vw, 44px);">Thank you! — Questions?</h2>
-          <div class="closing-art">
-            <img src="assets/05-family.webp" alt="Team Turducken family portrait with two Yorkies">
-          </div>
+
           <p class="slide-sub" style="margin: 0; max-width: 780px;">
-            Huge thanks to <strong>ARC Prize &amp; Kaggle</strong> (free RTX compute), <strong>Tufa Labs</strong>, <strong>Daniel Franzen</strong>, and Team Turducken (<strong>Son Pham, Keith Tyser, Mark Barney, Slow∞Loop, Ronen Dunlea et al.</strong>).
+            Thank you to <strong>ARC Prize &amp; Kaggle</strong> (free RTX compute), <strong>Tufa Labs</strong>, <strong>Daniel Franzen</strong>, and Team Turducken: <strong>Son Pham, Keith Tyser, Mark Barney, Slow∞Loop, Ronen Dunlea et al.</strong>
           </p>
+
           <div class="link-bar">
             <a class="link-btn primary" href="https://www.kaggle.com/competitions/arc-prize-2026-arc-agi-3/writeups/public-lb-5th-stuffing-the-turducken" target="_blank" rel="noopener">Kaggle Write-up ↗</a>
             <a class="link-btn" href="https://arc3.sonpham.net/games" target="_blank" rel="noopener">Play 479 Worlds ↗</a>
@@ -964,19 +959,16 @@
 
   </main>
 
-  <!-- Floating Tooltip for Interactive SVG Charts -->
   <div class="chart-tooltip" id="chartTooltip" role="tooltip"></div>
 
-  <!-- Speaker Notes Drawer (Press N) -->
   <aside class="notes-drawer" id="notesDrawer" aria-label="Speaker Notes">
     <div class="notes-head">
       <span>Speaker Notes · <span id="notesSlideMeta">Slide 1</span></span>
-      <span id="notesTiming">0:00 – 1:00</span>
+      <span id="notesTiming">0:00 – 0:45</span>
     </div>
     <div class="notes-body" id="notesBody"></div>
   </aside>
 
-  <!-- Slide Overview Modal (Press G) -->
   <div class="overview-modal" id="overviewModal" role="dialog" aria-modal="true" aria-label="Slide Overview">
     <div class="overview-panel">
       <div class="overview-head">
@@ -987,10 +979,9 @@
     </div>
   </div>
 
-  <!-- Bottom Presenter HUD -->
   <footer class="hud">
     <div class="hud-left">
-      <span class="hud-brand">Stuffing the Turducken</span>
+      <span class="hud-brand">ARC-AGI-3 · Team Turducken</span>
       <span class="hud-section" id="hudSection">Introduction</span>
     </div>
     <div class="hud-controls">
@@ -998,7 +989,7 @@
       <button type="button" class="hud-btn" id="btnOverview" title="Slide overview (G)">Slides <code>G</code></button>
       <button type="button" class="hud-btn" id="btnFullscreen" title="Fullscreen (F)">Full <code>F</code></button>
       <button type="button" class="hud-btn" id="btnPrev" aria-label="Previous slide">←</button>
-      <span class="hud-counter" id="hudCounter">01 / 18</span>
+      <span class="hud-counter" id="hudCounter">01 / 17</span>
       <button type="button" class="hud-btn" id="btnNext" aria-label="Next slide">→</button>
     </div>
   </footer>

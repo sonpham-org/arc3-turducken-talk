@@ -890,33 +890,30 @@
           <p class="slide-sub">Every post-56.02 build traded quiet intelligence damage for extra tokens we no longer needed.</p>
         </div>
 
-        <div class="slide-body">
-          <div class="grid-2">
-            <div class="card orange-top">
-              <div class="card-label">Log Forensics · What Broke Silently</div>
-              <h3>Sub-noise local losses compounded over 110 games × 9 h</h3>
-              <ul class="clean-list orange" style="margin-top: 8px;">
-                <li><strong>3-bit experts + 8-bit Mamba:</strong> +5% tok/s and +8.2 GB freed, but thought <strong>35% less per move</strong> and ended <strong>2–5× more turns without a tool call</strong>.</li>
-                <li><strong>Vocab trim (35,840 tokens):</strong> lost 3/3 on Kaggle (<code>53.70 → 49.88</code>). In <strong>1 of every 5 replies</strong>, the model wanted a pruned token — mostly custom names it coined for game objects.</li>
-                <li><strong>KV Splice:</strong> looked flat/up locally (<code>+2.6</code>), lost 3/3 on Kaggle (<code>56.02 → 47.33</code>).</li>
-                <li><strong>2-bit vs 3-bit bet:</strong> chased 2-bit distillation overnight on 8× B300s (0 weights moved) instead of fixing the smaller 3-bit gap earlier.</li>
-              </ul>
-            </div>
+        <div class="slide-body" style="gap: 10px;">
+          <div class="card orange-top" style="padding: 13px 18px;">
+            <div class="card-label" style="margin-bottom: 3px;">Log Forensics · What Broke Silently</div>
+            <h3 style="margin-bottom: 6px;">Sub-noise local losses compounded over 110 games × 9 h</h3>
+            <ul class="clean-list orange" style="gap: 5px;">
+              <li><strong>3-bit experts + 8-bit Mamba:</strong> +5% tok/s and +8.2 GB freed, but thought <strong>35% less per move</strong> and ended <strong>2–5× more turns without a tool call</strong>.</li>
+              <li><strong>Vocab trim (35,840 tokens):</strong> lost 3/3 on Kaggle (<code>53.70 → 49.88</code>) — in <strong>1 of every 5 replies</strong>, the model wanted a pruned token (mostly custom names it coined for game objects).</li>
+              <li><strong>KV Splice:</strong> looked flat/up locally (<code>+2.6</code>), lost 3/3 on Kaggle (<code>56.02 → 47.33</code>).</li>
+              <li><strong>2-bit vs 3-bit bet:</strong> chased 2-bit distillation overnight on 8× B300s (0 weights moved) instead of fixing the smaller 3-bit gap earlier.</li>
+            </ul>
+          </div>
 
-            <div class="col">
-              <div class="card accent-top" style="flex: 1;">
-                <div class="card-label">What We Would Do Differently</div>
-                <h3>A 3-Part Quality Gate for Lossy Changes</h3>
-                <ul class="clean-list" style="margin-top: 8px;">
-                  <li><strong>1. Measure quality per token directly:</strong> KL vs. full model on recorded replies + behavioral checks (tokens/move, dropped tool calls, mid-thought cutoffs). Costs pennies; catches what a 2-run board hides.</li>
-                  <li><strong>2. Ablate backward when the curve flattens:</strong> Once 4× clock only moves 58 → 64, peel lossy approximations <em>off</em> to trade surplus speed back for precision.</li>
-                  <li><strong>3. Escape local concurrency optima:</strong> Nearby runs past 32 lanes scored worse, so we never tried the radical <strong>110-lane regime</strong> — 1st &amp; 6th ran all 110 games at once with compressed embeddings + host-RAM histories.</li>
-                </ul>
-              </div>
-              <div class="callout blue">
-                <strong>The regime flip:</strong> At 600 tok/s, throughput is everything. At 2,150 tok/s, <em>one extra level cleared</em> beats +300 tok/s of degraded reasoning.
-              </div>
-            </div>
+          <div class="card accent-top" style="padding: 13px 18px;">
+            <div class="card-label" style="margin-bottom: 3px;">What We Would Do Differently</div>
+            <h3 style="margin-bottom: 6px;">A 3-Part Quality Gate for Lossy Changes</h3>
+            <ul class="clean-list" style="gap: 5px;">
+              <li><strong>1. Measure quality per token directly:</strong> KL vs. full model on recorded replies + behavioral checks (tokens/move, dropped tool calls, mid-thought cutoffs) — costs pennies and catches what a 2-run board hides.</li>
+              <li><strong>2. Ablate backward when the curve flattens:</strong> Once 4× clock only moves 58 → 64, peel lossy approximations <em>off</em> to trade surplus speed back for precision.</li>
+              <li><strong>3. Escape local concurrency optima:</strong> Nearby runs past 32 lanes scored worse, so we never tried the radical <strong>110-lane regime</strong> — 1st &amp; 6th ran all 110 games at once with compressed embeddings + host-RAM histories.</li>
+            </ul>
+          </div>
+
+          <div class="callout blue" style="padding: 9px 14px;">
+            <strong>The regime flip:</strong> At 600 tok/s, throughput is everything. At 2,150 tok/s, <em>one extra level cleared</em> beats +300 tok/s of degraded reasoning.
           </div>
         </div>
       </div>
